@@ -8,13 +8,21 @@
   <title>Log in · NexTune</title>
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=Nunito:wght@300;400;500;600;700;800;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet"/>
   <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="account-panel.css" />
 </head>
-<body class="account-page">
+<body class="account-page account-studio">
   <main class="account-shell">
-    <a class="account-brand" href="./">♫ NexTune</a>
+    <a class="account-brand" href="./"><span class="brand-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>NexTune</a>
+    <div class="account-deck" data-mode="login">
+      <aside class="record-panel" aria-labelledby="switchHeading">
+        <div class="record-art" aria-hidden="true"><div class="record-disc"><span></span></div></div>
+        <div class="switch-copy"><h2 id="switchHeading">New to NexTune?</h2>
+          <a class="switch-mode" data-switch href="signup.html">Create an account<span class="switch-chevron" aria-hidden="true"></span></a>
+        </div>
+      </aside>
     <section class="auth-card" aria-labelledby="accountHeading">
-      <h1 id="accountHeading">Log in to NexTune</h1>
-      <p class="account-intro">Pick up where you left off with your favourites and playlists.</p>
+      <h1 id="accountHeading" tabindex="-1">Log in to NexTune</h1>
+      <p class="account-intro">Pick up where you left off.</p>
       <noscript>Enable JavaScript to use your NexTune account.</noscript>
       <p id="availability" role="status">Connecting to NexTune…</p>
       <button type="button" class="btn btn-outline" id="retry" hidden>Retry connection</button>
@@ -36,8 +44,8 @@
         <p id="formError" class="msg err" role="alert" hidden></p>
       </form>
       <p class="account-switch"><a href="manage.html">Forgot your password?</a></p>
-      <p class="account-switch">New to NexTune? <a href="signup.html">Create an account</a></p>
     </section>
+    </div>
     <a class="guest-return" href="./">Continue listening as a guest</a>
   </main>
   <script type="module" src="account.js"></script>

@@ -1,93 +1,117 @@
 import { requestApi } from './api.js';
 
-const form = document.querySelector('form[data-account]');
-const mode = form.dataset.account;
-const fields = document.querySelector('#credentials');
-const status = document.querySelector('#availability');
-const error = document.querySelector('#formError');
-const retry = document.querySelector('#retry');
-const password = form.elements.password;
-const toggle = document.querySelector('#showPassword');
+const deck = document.querySelector('.account-deck');
 const events = typeof BroadcastChannel === 'function' ? new BroadcastChannel('nextune.account') : null;
-let probing = false;
-let submitting = false;
+let pending = false;
+let view = 0;
+let check = 0;
+const el = id => document.getElementById(id);
+const form = () => deck.querySelector('form[data-account]');
 
 function concealPassword() {
-  password.type = 'password';
-  toggle.textContent = 'Show';
-  toggle.setAttribute('aria-label', 'Show password');
+  form().elements.password.type = 'password';
+  el('showPassword').textContent = 'Show';
+  el('showPassword').setAttribute('aria-label','Show password');
 }
-function goHome() { location.replace('./'); }
-
 async function checkService() {
-  if (probing || submitting) return;
-  probing = true;
-  retry.hidden = true;
-  fields.disabled = true;
-  status.textContent = 'Connecting to NexTune…';
+  const current = ++check;
+  el('credentials').disabled = true;
+  el('retry').hidden = true;
+  el('availability').textContent = 'Connecting to NexTune…';
   try {
     const identity = await requestApi('identity');
-    if (!identity || !Object.hasOwn(identity, 'id')) throw Error();
-    if (identity.id !== null) { goHome(); return; }
-    status.textContent = '';
-    fields.disabled = false;
-  } catch (e) {
-    const guestOnly = e.status === 404 || e.status === 405;
-    status.textContent = guestOnly
-      ? 'This edition supports guest listening. Accounts require the NexTune server.'
-      : 'The account service is unavailable. Retry or continue listening as a guest.';
-    retry.hidden = guestOnly;
-  } finally { probing = false; }
+    if (current !== check) return;
+    if (!identity || !Object.hasOwn(identity,'id')) throw Error();
+    if (identity.id !== null) { location.replace('./'); return; }
+    el('availability').textContent = '';
+    el('credentials').disabled = false;
+  } catch (error) {
+    if (current !== check) return;
+    const guest = error.status === 404 || error.status === 405;
+    el('availability').textContent = guest ? 'This edition supports guest listening. Accounts require the NexTune server.' :
+      'The account service is unavailable. Retry or continue listening as a guest.';
+    el('retry').hidden = guest;
+  }
 }
 
-toggle.addEventListener('click', () => {
-  if (password.type === 'text') return concealPassword();
-  password.type = 'text';
-  toggle.textContent = 'Hide';
-  toggle.setAttribute('aria-label', 'Hide password');
-});
-form.addEventListener('submit', async event => {
-  event.preventDefault();
-  if (fields.disabled || submitting || !form.reportValidity()) return;
-  const values = new FormData(form);
-  const body = { email: values.get('email').trim(), password: values.get('password') };
-  if (mode === 'signup') Object.assign(body, { name: values.get('name').trim(), langs: values.getAll('langs') });
-  fields.disabled = true;
-  submitting = true;
-  error.hidden = true;
-  status.textContent = mode === 'signup' ? 'Creating your account…' : 'Logging in…';
-  let accepted = false;
+async function switchForm(href,push) {
+  const current = ++view;
+  const target = new URL(href,location.href);
   try {
-    const result = await requestApi(mode, body);
-    accepted = true;
-    password.value = '';
-    concealPassword();
-    const identity = await requestApi('identity');
-    if (!result?.user?.id || identity.id !== result.user.id) {
-      throw Error('Session cookie was unavailable.');
-    }
-    events?.postMessage('changed');
-    if (mode === 'signup' && result.mailEnabled) location.replace('manage.html');
-    else goHome();
-  } catch (e) {
-    status.textContent = '';
-    if (accepted) {
-      error.textContent = mode === 'signup'
-        ? 'Your account was created, but your session could not be confirmed. Check your connection, allow cookies, then use the Log in link.'
-        : 'Your session could not be confirmed. Check your connection, allow cookies, and log in again.';
-    } else {
-      error.textContent = e.status ? e.message : 'The request could not be confirmed. Check your connection and try logging in.';
-    }
-    error.hidden = false;
-    submitting = false;
-    fields.disabled = false;
+    const response = await fetch(target,{signal:AbortSignal.timeout(7000)});
+    if (!response.ok) throw Error();
+    const page = new DOMParser().parseFromString(await response.text(),'text/html');
+    const next = page.querySelector('.account-deck');
+    if (!next?.querySelector('form[data-account]')) throw Error();
+    if (current !== view) return;
+    ++check;
+    if (push) history.pushState(null,'',target);
+    deck.dataset.mode = next.dataset.mode;
+    deck.querySelector('.auth-card').replaceWith(next.querySelector('.auth-card'));
+    deck.querySelector('.switch-copy').replaceWith(next.querySelector('.switch-copy'));
+    document.title = page.title;
+    deck.classList.remove('switching');
+    void deck.offsetWidth;
+    deck.classList.add('switching');
+    el('accountHeading').focus({preventScroll:true});
+    await checkService();
+  } catch {
+    if (current === view) location.assign(target);
+  }
+}
+deck.addEventListener('click',event => {
+  const link = event.target.closest('a[data-switch]');
+  if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey && event.button === 0) {
+    event.preventDefault();
+    if (!pending) switchForm(link.href,true);
+  } else if (event.target.closest('#retry')) checkService();
+  else if (event.target.closest('#showPassword')) {
+    const password = form().elements.password;
+    if (password.type === 'text') return concealPassword();
+    password.type = 'text';
+    el('showPassword').textContent = 'Hide';
+    el('showPassword').setAttribute('aria-label','Hide password');
   }
 });
-retry.addEventListener('click', checkService);
-events?.addEventListener('message', checkService);
-window.addEventListener('pagehide', () => {
-  password.value = '';
-  concealPassword();
+window.addEventListener('popstate',() => {
+  if (pending) location.reload();
+  else switchForm(location.href,false);
 });
-window.addEventListener('pageshow', event => { if (event.persisted) checkService(); });
+deck.addEventListener('submit',async event => {
+  event.preventDefault();
+  const active = form();
+  if (pending || el('credentials').disabled || !active.reportValidity()) return;
+  ++view;
+  ++check;
+  const mode = active.dataset.account;
+  const values = new FormData(active);
+  const body = {email:values.get('email').trim(),password:values.get('password')};
+  if (mode === 'signup') Object.assign(body,{name:values.get('name').trim(),langs:values.getAll('langs')});
+  pending = true;
+  el('credentials').disabled = true;
+  el('formError').hidden = true;
+  el('availability').textContent = mode === 'signup' ? 'Creating your account…' : 'Logging in…';
+  let accepted = false;
+  try {
+    const result = await requestApi(mode,body);
+    accepted = true;
+    active.elements.password.value = '';
+    concealPassword();
+    const identity = await requestApi('identity');
+    if (!result.user?.id || identity.id !== result.user.id) throw Error();
+    events?.postMessage('changed');
+    location.replace(mode === 'signup' && result.mailEnabled ? 'manage.html' : './');
+  } catch (error) {
+    el('availability').textContent = '';
+    el('formError').textContent = accepted
+      ? (mode === 'signup' ? 'Account created. ' : '')+'Check your connection, allow cookies, and log in again.'
+      : error.status ? error.message : 'Check your connection and try logging in again.';
+    el('formError').hidden = false;
+    el('credentials').disabled = false;
+    pending = false;
+  }
+});
+events?.addEventListener('message',() => { if (!pending) checkService(); });
+window.addEventListener('pagehide',() => { form().elements.password.value = ''; concealPassword(); });
+window.addEventListener('pageshow',event => { if (event.persisted) {pending=false; checkService();} });
 checkService();
