@@ -1,5 +1,5 @@
 export async function requestApi(path, body, expectedUserId) {
-  const headers = {};
+  const headers = { 'X-Nextune-Format':'compact' };
   if (expectedUserId != null) headers['X-Nextune-User'] = String(expectedUserId);
   const options = { cache: 'no-store', headers, signal: AbortSignal.timeout(body === undefined ? 8000 : 12000) };
   if (body !== undefined) {
@@ -10,7 +10,7 @@ export async function requestApi(path, body, expectedUserId) {
   const json = response.headers.get('content-type')?.includes('application/json');
   const result = json ? await response.json() : null;
   if (!response.ok || !json) {
-    throw Object.assign(Error(result?.error || 'The account service is unavailable.'), { status: response.status, code: result?.code });
+    throw Object.assign(Error(response.status === 429 && response.headers.get('Retry-After') ? 'Too many attempts. Try again in ' + response.headers.get('Retry-After') + ' seconds.' : result?.error || 'The account service is unavailable.'), { status: response.status, code: result?.code });
   }
   return result;
 }

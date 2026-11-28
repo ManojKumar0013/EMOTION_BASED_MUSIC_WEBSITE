@@ -6,16 +6,61 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, firefox]
+    env:
+      BROWSER_ENGINE: ${{ matrix.engine }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
+      - name: Check JavaScript modules
+        run: |
+          for module in *.js; do node --check "$module"; done
       - run: npm test
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - run: python -m pip install playwright==1.55.0
-      - run: python -m playwright install --with-deps chromium
+      - run: python -m playwright install --with-deps ${{ matrix.engine }}
       - run: python tests/browser_smoke.py
+      - name: Check the production proxy on a disposable database
+        if: matrix.engine == 'chromium'
+        run: |
+          if ! command -v nginx >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y nginx
+          fi
+          python tests/proxy_smoke.py
+
+  live-catalogue:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    continue-on-error: true
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Sample public Jamendo catalogue and stream separately from fixture tests
+        run: |
+          node --input-type=module <<'JS'
+          import { findTracks } from './catalog.js';
+          let sample;
+          for (const [label,filters] of [['Happy mood',{tags:'happy'}],['Unfiltered',{}]]) {
+            const {songs,count} = await findTracks({...filters,limit:10},{signal:AbortSignal.timeout(8000)});
+            console.log(label+' sample:',count,'catalogue records,',songs.length,'playable HTTPS tracks.');
+            if (songs.length) { sample = songs[0]; break; }
+          }
+          if (!sample) throw Error('Both samples returned zero playable tracks.');
+          const response = await fetch(sample.audio,{method:'HEAD',signal:AbortSignal.timeout(8000)});
+          console.log('Catalogue returned a playable record. Stream HEAD HTTP',response.status);
+          if (!response.ok) process.exitCode = 1;
+          JS

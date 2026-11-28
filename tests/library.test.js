@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { change, emptyLibrary, playlist, restore, tracks } from '../core.js';
-import { findTracks } from '../catalog.js';
+import { findTracks, refreshTrack } from '../catalog.js';
 
 const sample = { id:1, name:'Before dawn', artist:'NexTune', audio:'https://example.org/song.mp3' };
 test('favourites keep playable metadata, deduplicate ids and survive reload', () => {
@@ -63,4 +63,24 @@ test('restoration accepts numeric IDs and drops malformed scalar values without 
   assert.deepEqual(state.recent.map(s => s.id),['1']);
   assert.deepEqual(state.moods,[]);
   assert.deepEqual(state.playlists.map(p => p.energy),[3,3]);
+});
+
+test('Jamendo rate limits, empty results, cancellation and refreshed stream identity',async t => {
+  let result = new Response(null,{status:429,headers:{'Retry-After':'45'}});
+  t.mock.method(globalThis,'fetch',async (url,options) => {
+    options.signal?.throwIfAborted();
+    return result.clone();
+  });
+  await assert.rejects(findTracks({tags:'happy rock'}),{status:429,message:/45 seconds/});
+  const success = results => Response.json({headers:{status:'success'},results});
+  result = success([]);
+  assert.deepEqual(await findTracks({lang:'hi',speed:'high'}),{songs:[],count:0});
+  const selected = {...sample,id:'1'};
+  await assert.rejects(refreshTrack(selected),/no longer available/);
+  result = success([{...selected,id:'2'}]);
+  await assert.rejects(refreshTrack(selected),/no longer available/);
+  result = success([{...selected,name:'Restored stream',audio:'https://example.org/new',image:'file:///old'}]);
+  const fresh = await refreshTrack(selected);
+  assert.deepEqual([fresh.id,fresh.name,fresh.audio,fresh.image],['1','Restored stream','https://example.org/new','']);
+  await assert.rejects(findTracks({search:'piano'},{signal:AbortSignal.abort()}),{name:'AbortError'});
 });

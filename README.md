@@ -4,7 +4,7 @@ NexTune is an emotion-based music player built for a User Interface Design proje
 
 ## Run the full app
 
-Install Node.js 24 or later and run the following commands.
+Install Node.js 24 and run the following commands.
 
 ```sh
 git clone https://github.com/ManojKumar0013/EMOTION_BASED_MUSIC_WEBSITE.git
@@ -14,7 +14,7 @@ npm start
 
 Open [localhost:8000](http://localhost:8000). The server uses Node's built-in SQLite, HTTP and cryptography modules. There are no npm packages to install. Guests can choose **Log in** or **Sign up** on the home page. The dedicated pages are [login.html](http://localhost:8000/login.html) and [signup.html](http://localhost:8000/signup.html). Signed-in visitors who open either page return to the player. Signed-in libraries are stored in SQLite. Guest favourites, recent activity, mood sessions and playlists stay in the current browser. If guest storage is full, blocked or unreadable, the profile shows a temporary library for the current tab. Earlier stored data stays on the device.
 
-To run just the guest player on a static site, upload **index.html**, **login.html**, **signup.html**, **style.css**, **app.js**, **account.js**, **api.js**, **catalog.js** and **core.js** to the same directory. Serve those files over HTTPS, or HTTP on localhost. The guest player includes discovery, streaming, saved mixes and analytics. Accounts, shared custom tracks and the feedback inbox require the Node server. Keep the SQLite database outside any static web root.
+To run just the guest player on a static site, upload **index.html**, **login.html**, **signup.html**, **manage.html**, **manage.js**, **style.css**, **app.js**, **account.js**, **api.js**, **catalog.js** and **core.js** to the same directory. Serve those files over HTTPS, or HTTP on localhost. The guest player includes discovery, streaming, saved mixes and analytics. Accounts, shared custom tracks and the feedback inbox require the Node server. Keep the SQLite database outside any static web root.
 
 ## Listening and playlists
 
@@ -42,11 +42,41 @@ For a public instance, put the Node server behind an HTTPS reverse proxy that pr
 node server.js grant-admin operator@example.org
 ```
 
-Admins can manage HTTPS custom audio and artwork, view registered users and read submitted feedback in the Site tab. Contact submissions are delivered to this inbox. The app sends no email. Account registration uses email as a login name. Email verification, password recovery and Google OAuth are outside this release.
+Admins can manage HTTPS custom audio and artwork, view registered users and read submitted feedback in the Site tab. Contact submissions are delivered to this inbox. The server can send verification and password-reset links through a configured local mail transport. Signed-in listeners can open **Account settings** from their profile.
 
 Use `node server.js revoke-admin operator@example.org` to remove the role. A role change invalidates every session for that account in the same database transaction. Repeating a command for the existing role leaves active sessions intact. The admin Users tab and feedback inbox load 50 records at a time, newest first.
 
-Sessions expire after seven days. Returning tabs check their account identity. If startup cannot reach the account service, the player offers a retry or an explicit choice to use the local guest library. Static hosts that return a missing API endpoint open directly in guest mode. Passwords use salted scrypt. Rate limits are applied to the direct network peer. If the app sits behind a proxy, configure per-client limits at the edge and account for the shared upstream limit of 30 authentication attempts per ten minutes.
+Sessions expire after seven days. Returning tabs check their account identity. If startup cannot reach the account service, the player offers a retry or an explicit choice to use the local guest library. Static hosts that return a missing API endpoint open directly in guest mode. Passwords use salted scrypt. SQLite persists ten-minute authentication limits across restarts. Each client address has 300 authentication attempts per window, and each normalized email/address pair has 24. Throttled requests include a Retry-After header. The direct peer identifies the client unless its exact address is in NEXTUNE_TRUSTED_PROXIES.
+
+### HTTPS and mail delivery
+
+The server edition serves the origin root. Bind Node to loopback and include [the nginx location](deploy/nginx-location.conf) inside your HTTPS virtual host. Set `NODE_ENV=production`, `NEXTUNE_TRUSTED_PROXIES=127.0.0.1` and `NEXTUNE_DB` to a file in a private persistent directory owned by the service account. The proxy overwrites X-Real-IP and preserves the public Host, including a non-default port. Put an additional trusted hop in the allowlist only after configuring it to overwrite the header. GitHub Pages runs the static guest edition under the repository subdirectory.
+
+To enable account email, configure all three settings and restart the service.
+
+| Setting | Example or requirement |
+| --- | --- |
+| `NEXTUNE_PUBLIC_ORIGIN` | Canonical HTTPS origin such as `https://music.example.org`, without a path or trailing slash |
+| `NEXTUNE_SENDMAIL` | Absolute path to a sendmail-compatible executable that accepts `-i -t` and reads the message on stdin |
+| `NEXTUNE_MAIL_FROM` | Sender mailbox authorized by your mail provider |
+
+Configure the local mail relay, sender authentication, queue monitoring and delivery to a mailbox you control before inviting public signups. Keep relay credentials in the transport configuration. An accepted recovery request gives the same answer for absent and unverified addresses. The transport reports a failed handoff in the service log and invalidates that link. Delivery after a successful handoff depends on the relay. Requesting a new link replaces the previous link of that type. Links expire after 20 minutes. Verification requires a session for the same account. A successful password reset ends every session for that listener.
+
+The migration adds email verification and version fields in place. Existing accounts keep their IDs, password hashes, library and roles. They can still sign in and listen while unverified. Owners can verify their address in Account settings to enable password recovery. Handle legacy accounts whose owners have lost both their password and verified access through your support process.
+
+### Data, retries and backups
+
+Account export contains the signed-in profile and listening library. Erasing history clears recent tracks, play counts and mood selections. Favourites and playlists are independent. Account deletion requires the current password and the word DELETE. It removes the account, library, sessions, tokens and retry receipts in one transaction. Feedback keeps its submitted name, email, text and timestamp in the separate operator inbox. Anyone can submit feedback with an email address, so the app cannot assign authorship based on that address alone. Guest libraries and older browser imports stay on their originating device. Clear site data locally to erase them.
+
+The player sends a unique request identifier with each account change and retries once after a lost response. SQLite remembers the identifier for 24 hours. Reusing an identifier for different content returns a conflict. After expiry a new request can apply again. With a current library version, success returns a compact acknowledgement. A stale client or replay receives the latest library. The first signed-in visit still reads the bounded account library. The admin catalogue and per-mood custom feeds load up to 50 tracks per page. Concurrent song edits and deletions check the revision shown by the editor.
+
+Use Node 24's online SQLite backup API with a fresh destination path in a protected directory.
+
+```sh
+NEXTUNE_DB=/srv/nextune/data/nextune.sqlite node backup.js /srv/backups/nextune-2026-11-28.sqlite
+```
+
+The command creates a mode-0600 snapshot, checks SQLite integrity and refuses to overwrite a file. Store backups encrypted with restricted access. The operator sets the retention period and the process for honoring account erasures after recovery. Previously taken snapshots retain earlier records until expiry. Restore to an empty private directory with the service stopped. Set NEXTUNE_DB to the restored file, remove expired credentials and invalidate all restored sessions and mail links before reopening public access. Reapply deletions and erasures made after the snapshot. Run a disposable restore rehearsal before relying on backups.
 
 ## Upgrading an existing browser
 
@@ -69,15 +99,18 @@ If this browser has legacy listening data on the same origin, open **Dashboard â
 
 ## Verification
 
+The [upgrade review](UPGRADE-REVIEW.md) records the base commit, findings, fixtures and measured payload sizes.
+
 Run the library and API regression suite with `npm test`. The browser smoke suite uses a temporary SQLite database, deterministic catalogue responses and a playable WAV fixture. It covers guest and account flows at mobile and desktop sizes.
 
 ```sh
-python -m pip install playwright
-python -m playwright install chromium
+python -m pip install playwright==1.55.0
+python -m playwright install chromium firefox
 python tests/browser_smoke.py
+BROWSER_ENGINE=firefox python tests/browser_smoke.py
 ```
 
-Set `CHROMIUM` to use a specific Chromium executable. GitHub Actions runs both suites on pushes and pull requests.
+Set `CHROMIUM` to use a specific Chromium executable. GitHub Actions also exercises the HTTPS proxy on Ubuntu. A separate PR job samples the public Jamendo catalogue and a stream URL. Provider availability is reported independently of the fixture suites.
 
 ## Project files
 

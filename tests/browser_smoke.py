@@ -12,6 +12,7 @@ import time
 import wave
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
+from email import message_from_bytes
 from urllib.request import urlopen
 
 from playwright.sync_api import expect, sync_playwright
@@ -27,11 +28,28 @@ def audio_fixture():
     return stream.getvalue()
 
 
-def run(base, browser):
+def read_mail(env, purpose):
+    inbox = Path(env["NEXTUNE_FIXTURE_INBOX"])
+    for _ in range(100):
+        for path in inbox.glob("*.eml"):
+            message = message_from_bytes(path.read_bytes())
+            for line in message.get_payload().splitlines():
+                parsed = urlparse(line)
+                values = parse_qs(parsed.fragment)
+                if parsed.hostname == "nextune.example" and values.get("purpose") == [purpose]:
+                    path.unlink()
+                    return parsed.fragment
+        time.sleep(0.03)
+    raise AssertionError("Local mail handoff did not complete")
+
+
+def run(base, browser, env):
     context = browser.new_context(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
     page = context.new_page()
     errors = []
     calls = []
+    fixture_tracks = {}
+    fixture_ids = {}
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.route("https://fonts.**/*", lambda r: r.abort())
     page.route("https://media.example/**", lambda r: r.fulfill(
@@ -40,28 +58,56 @@ def run(base, browser):
     def catalog(route):
         params = parse_qs(urlparse(route.request.url).query)
         calls.append(params)
+        def respond(songs):
+            route.fulfill(content_type="application/json", headers={"Access-Control-Allow-Origin": "*"},
+                          body=json.dumps({"headers": {"status": "success"}, "results": songs}))
+        if "id" in params:
+            refreshed = []
+            for key in params["id"][0].split():
+                if key in fixture_tracks:
+                    track = dict(fixture_tracks[key])
+                    if track["name"].startswith("recoverable"):
+                        track.update(name="Updated recording title", artist_name="Updated artist", audio="https://media.example/refreshed.wav")
+                    refreshed.append(track)
+            respond(refreshed)
+            return
         tag = params.get("tags", params.get("search", ["track"]))[0]
         off = int(params.get("offset", ["0"])[0])
         count = int(params["limit"][0]) if off == 0 else 1
         if tag == "sad":
             route.fulfill(status=503, body="unavailable", headers={"Access-Control-Allow-Origin": "*"})
             return
-        songs = [{"id": str(i + 100 * len(tag) + off), "name": f"{tag} {i+off}",
-                  "artist_name": "Test artist", "audio": f"https://media.example/{tag}/{i}.wav"}
-                 for i in range(count)]
-        route.fulfill(content_type="application/json", headers={"Access-Control-Allow-Origin": "*"},
-                      body=json.dumps({"headers": {"status": "success"}, "results": songs}))
+        songs = []
+        for i in range(off, off + count):
+            track_id = fixture_ids.setdefault((tag, i), str(len(fixture_ids) + 1))
+            song = {"id": track_id, "name": f"{tag} {i}", "artist_name": "Test artist",
+                    "audio": f"https://media.example/{tag}/{i}.wav"}
+            if tag == "recoverable":
+                song["audio"] = "https://media.example/expired.wav"
+            fixture_tracks[track_id] = song
+            songs.append(song)
+        respond(songs)
 
+    page.route("https://media.example/expired.wav", lambda r: r.fulfill(status=410, headers={"Access-Control-Allow-Origin": "*"}))
     page.route("https://api.jamendo.com/**", catalog)
     page.goto(base)
     def nav(name):
         page.locator("#menuBtn").click()
         page.locator("#snav-" + name).click()
 
-    joy = page.locator("[data-mood=joy]")
+    joy = page.locator("button[data-mood=joy]")
+    expect(page.locator("#app")).to_be_visible()
+    expect(joy).to_be_visible()
     joy.focus()
-    page.keyboard.press("Enter")
-    expect(page.locator("#songGrid article")).to_have_count(20)
+    expect(joy).to_be_focused()
+    assert joy.evaluate("(el) => getComputedStyle(el).outlineStyle !== 'none' || getComputedStyle(el).boxShadow !== 'none'")
+    joy.press("Enter")
+    expect(joy).to_have_attribute("aria-pressed", "true")
+    try:
+        expect(page.locator("#songGrid article")).to_have_count(20)
+    except AssertionError:
+        print("First feed", {"requests": len(calls), "status": page.locator("#feedStatus").inner_text(), "page_errors": errors})
+        raise
     page.locator("#songGrid .song-fav-btn").first.click()
     expect(page.locator("#favBadge")).to_have_text("1")
     page.locator("#loadMore").click()
@@ -74,7 +120,7 @@ def run(base, browser):
     nav("recent")
     expect(page.locator("#recentList article")).to_have_count(1)
     nav("home")
-    page.locator("[data-mood=sad]").click()
+    page.locator("button[data-mood=sad]").click()
     expect(page.locator("#feedStatus")).to_contain_text("Retry")
     expect(page.locator("#playerTitle")).to_have_text("happy 0")
     page.locator("[data-action=nextSong]").click()
@@ -120,6 +166,11 @@ def run(base, browser):
     expect(page.locator(".sr-item")).to_have_count(8)
     page.locator(".sr-item").first.click()
     expect(page.locator("#playerTitle")).to_have_text("piano 0")
+    page.locator("#searchInput").fill("recoverable")
+    page.get_by_role("button", name="Play recoverable 0 by Test artist").click()
+    expect(page.locator("#playerTitle")).to_have_text("Updated recording title")
+    expect(page.locator("#playerArtist")).to_have_text("Updated artist")
+    expect(page.locator("#playBtn")).to_have_attribute("aria-label", "Pause")
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     page.set_viewport_size({"width": 1280, "height": 800})
     nav("home")
@@ -141,8 +192,66 @@ def run(base, browser):
     page.locator("#signupEmail").fill("listener@example.org")
     page.locator("#signupPass").fill("an adequate test password")
     page.locator("#signupForm [type=submit]").click()
+    expect(page).to_have_url(base + "/manage.html")
+    page.get_by_role("button", name="Send verification link").click()
+    fragment = read_mail(env, "verify")
+    page.goto(base + "/manage.html#" + fragment)
+    page.get_by_role("button", name="Confirm my email address").click()
+    expect(page.locator("#accountName")).to_have_text("Email verified.")
+    page.get_by_role("link", name="Return to player").click()
     expect(page.locator("#helloName")).to_have_text("Hey Test")
     expect(page.locator("#favBadge")).to_have_text("0")
+    play_requests = []
+
+    def lose_first_play_response(route):
+        body = route.request.post_data_json if route.request.method == "POST" else {}
+        if body.get("type") == "played":
+            play_requests.append(body["requestId"])
+            if len(play_requests) == 1:
+                response = route.fetch()
+                assert response.ok
+                route.abort()
+                return
+        route.continue_()
+
+    page.route("**/api/library", lose_first_play_response)
+    page.locator("button[data-mood=joy]").click()
+    page.locator("#songGrid .song-fav-btn").first.click()
+    expect(page.locator("#favBadge")).to_have_text("1")
+    page.locator("#songGrid .song-play-btn").first.click()
+    expect(page.locator("#playBtn")).to_have_attribute("aria-label", "Pause")
+    nav("playlist-builder")
+    page.locator("#builderName").fill("Across devices")
+    page.locator("#buildMix").click()
+    expect(page.locator("#draftList article")).to_have_count(12)
+    page.locator("#saveMix").click()
+    expect(page.locator("#savedList")).to_contain_text("Across devices")
+    second = browser.new_context()
+    device = second.new_page()
+    device.route("https://fonts.**/*", lambda r: r.abort())
+    device.goto(base + "/login.html")
+    device.get_by_label("Email", exact=True).fill("listener@example.org")
+    device.locator("#loginPass").fill("an adequate test password")
+    device.locator("#loginForm [type=submit]").click()
+    expect(device.locator("#favBadge")).to_have_text("1")
+    device.locator("#menuBtn").click()
+    device.locator("#snav-playlist-builder").click()
+    expect(device.locator("#savedList")).to_contain_text("Across devices")
+    device.goto(base + "/manage.html")
+    expect(device.get_by_text("Download my account data")).to_be_visible()
+    with device.expect_download() as export:
+        device.locator("#download").click()
+    with open(export.value.path()) as output:
+        data = json.load(output)
+    assert len(play_requests) == 2 and play_requests[0] == play_requests[1]
+    assert data["library"]["plays"] == 1
+    assert data["library"]["playlists"][0]["name"] == "Across devices"
+    device.once("dialog", lambda d: d.dismiss())
+    device.locator("#erase").click()
+    device.once("dialog", lambda d: d.accept())
+    device.locator("#erase").click()
+    expect(device.locator("#status")).to_have_text("Listening history erased.")
+    second.close()
     page.locator("#avatarBtn").click()
     page.locator("#profileDrop [data-action=doLogout]").click()
     expect(page.locator("#helloName")).to_contain_text("What are you")
@@ -161,7 +270,7 @@ def run(base, browser):
     expect(page).to_have_url(base + "/")
     expect(page.get_by_role("link", name="Sign up", exact=True)).to_have_count(0)
     page.context.clear_cookies()
-    page.locator("[data-mood=joy]").click()
+    page.locator("button[data-mood=joy]").click()
     expect(page.locator("#helloName")).to_contain_text("What are you")
     expect(page.locator("#favBadge")).to_have_text("1")
 
@@ -182,7 +291,7 @@ def run(base, browser):
     page.unroute("**/api/session", unavailable)
     page.route("**/api/session", lambda r: r.fulfill(status=404, body="static host"))
     page.reload()
-    expect(page.locator("[data-mood=joy]")).to_be_visible()
+    expect(page.locator("button[data-mood=joy]")).to_be_visible()
     nav("contact")
     expect(page.locator("#page-contact")).to_contain_text("Project feedback")
     page.evaluate("""localStorage.setItem('mt_moods', JSON.stringify([{mood:'calm',ts:100000}]));
@@ -207,7 +316,7 @@ def run(base, browser):
       };
     }""")
     nav("home")
-    page.locator("[data-mood=calm]").click()
+    page.locator("button[data-mood=calm]").click()
     page.locator("#songGrid .song-fav-btn").first.click()
     expect(page.locator("#favBadge")).to_have_text("2")
     expect(page.locator("#pdEmail")).to_have_text("Temporary library · this tab only")
@@ -217,7 +326,7 @@ def run(base, browser):
     page.evaluate("localStorage.setItem('nextune.guest.v2', '{')")
     page.reload()
     expect(page.locator("#pdEmail")).to_have_text("Temporary library · this tab only")
-    page.locator("[data-mood=joy]").click()
+    page.locator("button[data-mood=joy]").click()
     page.locator("#songGrid .song-fav-btn").first.click()
     expect(page.locator("#favBadge")).to_have_text("1")
     assert page.evaluate("localStorage.getItem('nextune.guest.v2')") == "{"
@@ -242,6 +351,54 @@ def run(base, browser):
     page.locator("#loginForm [type=submit]").click()
     expect(page.get_by_role("alert")).to_contain_text("allow cookies")
     expect(page).to_have_url(base + "/login.html")
+    page.unroute("**/api/login")
+    page.unroute("**/api/session")
+    subprocess.run(["node", "server.js", "grant-admin", "listener@example.org"], cwd=ROOT, env=env, check=True)
+    page.goto(base + "/login.html")
+    page.locator("#loginEmail").fill("listener@example.org")
+    page.locator("#loginPass").fill("an adequate test password")
+    page.locator("#loginForm [type=submit]").click()
+    expect(page.locator("#helloName")).to_have_text("Hey Test")
+    nav("contact")
+    page.locator("#cName").fill("Fixture listener")
+    page.locator("#cEmail").fill("fixture@example.org")
+    page.locator("#cMsg").fill("A local listening note")
+    page.locator("[data-action=submitContact]").click()
+    expect(page.locator("#contactSuccess")).to_be_visible()
+    nav("admin")
+    page.locator("[data-action=toggleAddSong]").first.click()
+    page.locator("#asSongTitle").fill("Local recording")
+    page.locator("#asSongArtist").fill("Fixture artist")
+    page.locator("#asSongUrl").fill("https://media.example/fixture.wav")
+    page.locator("[data-action=addAdminSong]").click()
+    page.get_by_role("button", name="Edit Local recording").click()
+    page.locator("#asSongTitle").fill("Revised recording")
+    page.locator("[data-action=addAdminSong]").click()
+    expect(page.locator("#adminSongList")).to_contain_text("Revised recording")
+    page.locator("[data-admin-tab=site]").click()
+    expect(page.locator("#adminInbox")).to_contain_text("A local listening note")
+    visitor = browser.new_context()
+    reset_page = visitor.new_page()
+    reset_page.goto(base + "/login.html")
+    reset_page.get_by_role("link", name="Forgot your password?").click()
+    reset_page.get_by_label("Account email").fill("listener@example.org")
+    reset_page.get_by_role("button", name="Request a password reset").click()
+    expect(reset_page.locator("#status")).to_contain_text("If this address")
+    reset_page.goto(base + "/manage.html#" + read_mail(env, "reset"))
+    reset_page.get_by_label("New password").fill("another adequate test password")
+    reset_page.get_by_role("button", name="Save new password").click()
+    expect(reset_page.locator("#loginEmail")).to_be_enabled()
+    reset_page.locator("#loginEmail").fill("listener@example.org")
+    reset_page.locator("#loginPass").fill("another adequate test password")
+    reset_page.locator("#loginForm [type=submit]").click()
+    expect(reset_page.locator("#helloName")).to_have_text("Hey Test")
+    reset_page.goto(base + "/manage.html")
+    reset_page.locator("summary").click()
+    reset_page.get_by_label("Current password").fill("another adequate test password")
+    reset_page.get_by_label("Type DELETE to confirm").fill("DELETE")
+    reset_page.get_by_role("button", name="Delete account permanently").click()
+    expect(reset_page.locator("#helloName")).to_contain_text("What are you")
+    visitor.close()
     assert not errors, errors
     context.close()
 
@@ -256,7 +413,7 @@ def static_project_pages(browser):
         site = Path(tmp) / "nextune"
         site.mkdir()
         for asset in ("index.html", "login.html", "signup.html", "style.css", "api.js", "account.js",
-                      "app.js", "core.js", "catalog.js"):
+                      "app.js", "core.js", "catalog.js", "manage.html", "manage.js"):
             (site / asset).write_bytes((ROOT / asset).read_bytes())
         handler = partial(QuietStatic, directory=tmp)
         with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
@@ -276,6 +433,8 @@ def static_project_pages(browser):
                 page.get_by_role("link", name="Continue listening as a guest").click()
                 expect(page).to_have_url(base)
                 expect(page.locator("#app")).to_be_visible()
+                page.goto(base + "manage.html")
+                expect(page.locator("#status")).to_contain_text("guest listening")
                 page.close()
             finally:
                 server.shutdown()
@@ -289,6 +448,17 @@ if __name__ == "__main__":
         sock.close()
         base = f"http://127.0.0.1:{port}"
         env = dict(os.environ, NEXTUNE_DB=str(Path(tmp) / "test.sqlite"), PORT=str(port), HOST="127.0.0.1")
+        adapter = Path(tmp) / "local-mail"
+        adapter.write_text("""#!/usr/bin/env python3
+import os, sys, uuid
+from pathlib import Path
+target = Path(os.environ['NEXTUNE_FIXTURE_INBOX']) / uuid.uuid4().hex
+target.write_bytes(sys.stdin.buffer.read())
+target.rename(target.with_suffix('.eml'))
+""")
+        adapter.chmod(0o700)
+        env.update(NEXTUNE_SENDMAIL=str(adapter), NEXTUNE_MAIL_FROM="noreply@example.org",
+                   NEXTUNE_PUBLIC_ORIGIN="https://nextune.example", NEXTUNE_FIXTURE_INBOX=tmp)
         proc = subprocess.Popen(["node", "server.js"], cwd=ROOT, env=env)
         try:
             for _ in range(60):
@@ -298,12 +468,15 @@ if __name__ == "__main__":
                 except OSError:
                     time.sleep(0.1)
             with sync_playwright() as pw:
-                browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM"),
-                                             args=["--no-sandbox"])
-                run(base, browser)
+                engine = os.getenv("BROWSER_ENGINE", "chromium")
+                if engine == "chromium":
+                    browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM"), args=["--no-sandbox"])
+                else:
+                    browser = pw.firefox.launch()
+                run(base, browser, env)
                 static_project_pages(browser)
                 browser.close()
-            print("Desktop, mobile, guest, account, library and playback flows passed.")
+            print(f"{engine}: desktop, mobile, static subpath, server accounts, library and playback passed.")
         finally:
             proc.terminate()
             proc.wait(timeout=5)

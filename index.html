@@ -47,6 +47,7 @@
       <div class="pd-email" id="pdEmail">—</div>
     </div>
   </div>
+  <a href="manage.html" id="settingsLink" class="pd-item" hidden>Account settings</a>
   <div class="pd-sep"></div>
   <button type="button" class="pd-item" data-page="dashboard" >🏠 Dashboard</button>
   <button type="button" class="pd-item" data-page="analytics"  >📊 Mood Analytics</button>
@@ -332,7 +333,8 @@
                 <option value="jazz">Jazz</option>
                 <option value="hiphop">Hip-Hop</option>
               </select>
-              <button class="btn btn-sm"
+              <button id="moreCustom" type="button" class="btn btn-outline" hidden>More custom tracks</button>
+          <button class="btn btn-sm"
                       id="loadMore" data-action="loadMoreSongs">Load more</button>
             </div>
           </div>
@@ -692,6 +694,7 @@
             </div>
 
             <div id="adminSongList" class="admin-list mt-12"></div>
+            <button id="moreSongs" class="btn btn-outline mt-12" hidden>Load older tracks</button>
           </div>
         </div>
 
