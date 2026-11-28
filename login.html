@@ -27,7 +27,7 @@
       <p id="availability" role="status">Connecting to NexTune…</p>
       <button type="button" class="btn btn-outline" id="retry" hidden>Retry connection</button>
       <form id="loginForm" data-account="login" method="post" action="api/login">
-        <fieldset id="credentials" disabled>
+        <fieldset id="credentials">
           <div class="field">
             <label for="loginEmail">Email</label>
             <input id="loginEmail" name="email" type="email" autocomplete="username" maxlength="254" required>
@@ -39,7 +39,7 @@
               <button id="showPassword" class="pass-toggle" type="button" aria-label="Show password" aria-controls="loginPass">Show</button>
             </div>
           </div>
-          <button class="btn btn-accent btn-full mt-12" type="submit">Log in</button>
+          <button class="btn btn-accent btn-full mt-12" type="submit" disabled>Log in</button>
         </fieldset>
         <p id="formError" class="msg err" role="alert" hidden></p>
       </form>

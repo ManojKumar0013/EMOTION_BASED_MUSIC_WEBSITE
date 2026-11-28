@@ -2424,7 +2424,6 @@ button:disabled { cursor: default; opacity: .55; }
 
 #startup { position: relative; z-index: 10; }
 
-.account-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
 .account-page { min-height: 100dvh; height: auto; max-height: none; overflow-y: auto; }
 html:has(.account-page) { overflow-y: auto; height: auto; max-height: none; }
 .account-shell { min-height: 100dvh; padding: 32px 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: radial-gradient(ellipse at 30% 15%, #281a3d, transparent 65%), #0c0b16; }
