@@ -246,7 +246,7 @@ async function fetchFeed(append) {
     customCursor = null;
     $('moreCustom').hidden = true;
     feed.songs = [];
-    if (onlineAccounts && !$('genreFilter').value) customPage(customGeneration);
+    if (onlineAccounts && feed.mood && !$('genreFilter').value) customPage(customGeneration);
     feed.offset = 0;
     renderFeed();
   }
@@ -339,7 +339,6 @@ function describeTrack(song) {
   $('playerArt').hidden = !song.image;
   if (song.image) $('playerArt').src = song.image;
 }
-$('playerArt').addEventListener('error',() => { $('playerArt').hidden = true; });
 function play(songs, at) {
   if (!songs[at]) return;
   queue = [...songs];
