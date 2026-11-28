@@ -1,9 +1,14 @@
 import { requestApi } from './api.js';
 const el = id => document.getElementById(id);
-const link = new URLSearchParams(location.hash.slice(1));
-const purpose = link.get('purpose');
-const token = link.get('token');
-if (token) history.replaceState(null,'',location.pathname);
+let purpose, token;
+function readLink() {
+  const link = new URLSearchParams(location.hash.slice(1));
+  purpose = link.get('purpose');
+  token = link.get('token');
+  if (token) history.replaceState(null,'',location.pathname);
+}
+readLink();
+window.addEventListener('hashchange',() => { readLink(); init(); });
 let owner;
 let busy = false;
 async function init() {

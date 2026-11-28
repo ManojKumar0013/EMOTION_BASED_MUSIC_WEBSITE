@@ -780,7 +780,7 @@ document.addEventListener('click', e => {
   if (!e.target.closest('.profile-drop, #avatarBtn')) closeProfile();
   if (!e.target.closest('.search-wrap')) closeSearch();
   if (!el) return;
-  if (el.matches('a[data-guest-links], [data-guest-links] a') && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
+  if (el.matches('a[data-guest-links], [data-guest-links] a, #settingsLink') && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
     e.preventDefault();
     mutations.then(() => location.assign(el.href));
     return;
