@@ -1,28 +1,35 @@
 # NexTune
 
-NexTune is an emotion-based music player built for a User Interface Design project at Amrita School of Computing. Pick one of eight moods or a preset, browse independent music from Jamendo, and build a mix by language and energy level. Start listening as a guest or create an account to carry your library between devices.
+Pick a mood and turn it into a listening session. NexTune is a User Interface Design project from Amrita School of Computing that combines independent music discovery, a player and a playlist builder.
+
+![NexTune’s home screen with the mood picker and player navigation](docs/images/overview.webp)
+
+[Open the guest player](https://manojkumar0013.github.io/EMOTION_BASED_MUSIC_WEBSITE/)
+
+## From mood to mix
+
+1. Choose one of eight moods, browse a preset or search for a track or artist. Browse another feed while your playing queue continues.
+2. Use the **heart** to save a favourite. Recently Played records a track when audio begins.
+3. Open **Playlist Builder**, choose 5–30 tracks, a lyrics language and energy level. Shuffle, remove tracks, rename the mix and save it.
+
+| Edition | Where your library lives | Available features |
+| --- | --- | --- |
+| Static guest player | Current browser | Discovery, streaming, mixes and listening analytics |
+| Full Node app | Signed-in libraries in SQLite | Cross-device libraries, accounts, custom tracks and feedback inbox |
 
 ## Run the full app
 
-Install Node.js 24 or later and run the following commands.
+Install **Node.js 24 or later**. From the repository root:
 
 ```sh
-git clone https://github.com/ManojKumar0013/EMOTION_BASED_MUSIC_WEBSITE.git
-cd EMOTION_BASED_MUSIC_WEBSITE
 npm start
 ```
 
-Open [localhost:8000](http://localhost:8000). The server uses Node's built-in SQLite, HTTP and cryptography modules. There are no npm packages to install. Guests can choose **Log in** or **Sign up** on the home page. The dedicated pages are [login.html](http://localhost:8000/login.html) and [signup.html](http://localhost:8000/signup.html). Signed-in visitors who open either page return to the player. Signed-in libraries are stored in SQLite. Guest favourites, recent activity, mood sessions and playlists stay in the current browser. If guest storage is full, blocked or unreadable, the profile shows a temporary library for the current tab. Earlier stored data stays on the device.
+Open `http://localhost:8000`. The server uses Node’s built-in HTTP, cryptography and SQLite modules. Streaming and catalogue searches use Jamendo and need internet access.
 
-To run just the guest player on a static site, upload **index.html**, **login.html**, **signup.html**, **style.css**, **app.js**, **account.js**, **api.js**, **catalog.js** and **core.js** to the same directory. Serve those files over HTTPS, or HTTP on localhost. The guest player includes discovery, streaming, saved mixes and analytics. Accounts, shared custom tracks and the feedback inbox require the Node server. Keep the SQLite database outside any static web root.
+## Controls and library limits
 
-## Listening and playlists
-
-- Choose a mood, browse a preset or search by track or artist. The genre filter and pagination apply to the current feed. Switching feeds leaves the playing queue intact.
-- Use the heart next to any track to save it before playing. Favourites retain the track details across reloads. Recently Played records a track when audio starts.
-- In **Playlist Builder**, select 5–30 tracks, a lyrics language and an energy level. Availability depends on the catalogue. Preview, reorder by shuffling, remove tracks, rename the mix and save it. Opening a mix in two tabs or on two devices is supported. If one copy changes or is deleted, saving the older draft offers **Save as a copy** and preserves the latest saved version. A library holds ten mixes, 500 favourites, the last 30 distinct tracks played and 2,000 mood selections.
-- The analytics chart covers the past seven days. Dashboard mood counts cover retained selections.
-- The player supports keyboard controls and a seek slider on mobile. With focus outside an interactive control, use Space to pause or resume, left/right arrows to change tracks and M to mute. Escape dismisses open navigation, or search. Ambient animations respect reduced-motion preferences.
+Use **Space** for play/pause, **M** for mute, and the **arrow keys** to skip tracks when focus is outside an input or button. The mobile player has a seek slider. A library holds ten mixes, 500 favourites and the last 30 distinct tracks played. If two tabs edit a mix, the older draft can be saved as a copy.
 
 ## Hosting and administration
 
