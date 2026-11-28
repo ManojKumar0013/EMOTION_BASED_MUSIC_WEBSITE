@@ -27,7 +27,7 @@ def audio_fixture():
     return stream.getvalue()
 
 
-def run(base, browser):
+def run(base, browser, env):
     context = browser.new_context(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
     page = context.new_page()
     errors = []
@@ -143,6 +143,41 @@ def run(base, browser):
     page.locator("#signupForm [type=submit]").click()
     expect(page.locator("#helloName")).to_have_text("Hey Test")
     expect(page.locator("#favBadge")).to_have_text("0")
+    page.locator("[data-mood=joy]").click()
+    page.locator("#songGrid .song-fav-btn").first.click()
+    expect(page.locator("#favBadge")).to_have_text("1")
+    page.locator("#songGrid .song-play-btn").first.click()
+    expect(page.locator("#playBtn")).to_have_attribute("aria-label", "Pause")
+    nav("playlist-builder")
+    page.locator("#builderName").fill("Across devices")
+    page.locator("#buildMix").click()
+    page.locator("#saveMix").click()
+    expect(page.locator("#savedList")).to_contain_text("Across devices")
+    second = browser.new_context()
+    device = second.new_page()
+    device.route("https://fonts.**/*", lambda r: r.abort())
+    device.goto(base + "/login.html")
+    device.get_by_label("Email", exact=True).fill("listener@example.org")
+    device.locator("#loginPass").fill("an adequate test password")
+    device.locator("#loginForm [type=submit]").click()
+    expect(device.locator("#favBadge")).to_have_text("1")
+    device.locator("#menuBtn").click()
+    device.locator("#snav-playlist-builder").click()
+    expect(device.locator("#savedList")).to_contain_text("Across devices")
+    device.goto(base + "/manage.html")
+    expect(device.get_by_text("Download my account data")).to_be_visible()
+    with device.expect_download() as export:
+        device.locator("#download").click()
+    with open(export.value.path()) as output:
+        data = json.load(output)
+    assert data["library"]["plays"] >= 1
+    assert data["library"]["playlists"][0]["name"] == "Across devices"
+    device.once("dialog", lambda d: d.dismiss())
+    device.locator("#erase").click()
+    device.once("dialog", lambda d: d.accept())
+    device.locator("#erase").click()
+    expect(device.locator("#status")).to_have_text("Listening history erased.")
+    second.close()
     page.locator("#avatarBtn").click()
     page.locator("#profileDrop [data-action=doLogout]").click()
     expect(page.locator("#helloName")).to_contain_text("What are you")
@@ -256,7 +291,7 @@ def static_project_pages(browser):
         site = Path(tmp) / "nextune"
         site.mkdir()
         for asset in ("index.html", "login.html", "signup.html", "style.css", "api.js", "account.js",
-                      "app.js", "core.js", "catalog.js"):
+                      "app.js", "core.js", "catalog.js", "manage.html", "manage.js"):
             (site / asset).write_bytes((ROOT / asset).read_bytes())
         handler = partial(QuietStatic, directory=tmp)
         with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
@@ -276,6 +311,8 @@ def static_project_pages(browser):
                 page.get_by_role("link", name="Continue listening as a guest").click()
                 expect(page).to_have_url(base)
                 expect(page.locator("#app")).to_be_visible()
+                page.goto(base + "manage.html")
+                expect(page.locator("#status")).to_contain_text("guest listening")
                 page.close()
             finally:
                 server.shutdown()
@@ -298,12 +335,15 @@ if __name__ == "__main__":
                 except OSError:
                     time.sleep(0.1)
             with sync_playwright() as pw:
-                browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM"),
-                                             args=["--no-sandbox"])
-                run(base, browser)
+                engine = os.getenv("BROWSER_ENGINE", "chromium")
+                if engine == "chromium":
+                    browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM"), args=["--no-sandbox"])
+                else:
+                    browser = pw.firefox.launch()
+                run(base, browser, env)
                 static_project_pages(browser)
                 browser.close()
-            print("Desktop, mobile, guest, account, library and playback flows passed.")
+            print(f"{engine}: desktop, mobile, static subpath, server accounts, library and playback passed.")
         finally:
             proc.terminate()
             proc.wait(timeout=5)

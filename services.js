@@ -20,6 +20,8 @@ export function migrate(db) {
     if (!db.prepare('PRAGMA table_info(songs)').all().some(c => c.name === 'revision')) db.exec('ALTER TABLE songs ADD COLUMN revision INTEGER NOT NULL DEFAULT 0');
     db.exec(`CREATE TABLE IF NOT EXISTS mail_tokens(token TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, purpose TEXT NOT NULL, expires INTEGER NOT NULL, UNIQUE(user_id,purpose));
       CREATE TABLE IF NOT EXISTS rate_limits(key TEXT PRIMARY KEY, count INTEGER NOT NULL, expires INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS account_sequence(singleton INTEGER PRIMARY KEY CHECK(singleton=1), last_id INTEGER NOT NULL);
+      INSERT OR IGNORE INTO account_sequence SELECT 1,coalesce(max(id),0) FROM users;
       CREATE INDEX IF NOT EXISTS rate_expiry ON rate_limits(expires);
       CREATE TABLE IF NOT EXISTS receipts(user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, id TEXT NOT NULL, fingerprint TEXT NOT NULL, expires INTEGER NOT NULL, PRIMARY KEY(user_id,id));
       CREATE INDEX IF NOT EXISTS receipt_expiry ON receipts(expires);

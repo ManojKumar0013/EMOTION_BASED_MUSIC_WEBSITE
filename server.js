@@ -144,9 +144,12 @@ export async function createServer({ database = process.env.NEXTUNE_DB || resolv
           const langs = Object.keys(LANGUAGES).filter(l => Array.isArray(body.langs) && body.langs.includes(l));
           const salt = randomBytes(16).toString('hex');
           const hash = (await passwordHash(body.password, salt)).toString('hex');
-          const result = db.prepare('INSERT INTO users(email,name,salt,hash,langs,library) VALUES(?,?,?,?,?,?) ON CONFLICT(email) DO NOTHING').run(email, name, salt, hash, JSON.stringify(langs), JSON.stringify(emptyLibrary()));
-          if (!result.changes) throw fail(409, 'Unable to create an account with those details.');
-          account = db.prepare('SELECT * FROM users WHERE id=?').get(result.lastInsertRowid);
+          account = transaction(db,() => {
+            const {last_id} = db.prepare('UPDATE account_sequence SET last_id=max(last_id,(SELECT coalesce(max(id),0) FROM users))+1 WHERE singleton=1 RETURNING last_id').get();
+            const result = db.prepare('INSERT INTO users(id,email,name,salt,hash,langs,library) VALUES(?,?,?,?,?,?,?) ON CONFLICT(email) DO NOTHING').run(last_id,email,name,salt,hash,JSON.stringify(langs),JSON.stringify(emptyLibrary()));
+            if (!result.changes) throw fail(409,'Unable to create an account with those details.');
+            return db.prepare('SELECT * FROM users WHERE id=?').get(last_id);
+          });
         } else {
           const hash = await passwordHash(body.password, account?.salt || dummySalt);
           if (!account || !timingSafeEqual(Buffer.from(account.hash, 'hex'), hash)) throw fail(401, 'Incorrect email or password.');
