@@ -125,6 +125,7 @@ def run(base, browser):
     nav("dashboard")
     page.once("dialog", lambda dialog: dialog.accept())
     page.get_by_role("button", name="Import earlier listening history").click()
+    expect(page.get_by_role("button", name="Import earlier listening history")).to_have_count(0)
     expect(page.locator("#dsFavs")).to_have_text("1")
     assert page.evaluate("JSON.parse(localStorage.getItem('nextune.guest.v2')).legacyImported") is True
     page.reload()
