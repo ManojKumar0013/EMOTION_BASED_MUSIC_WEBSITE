@@ -12,9 +12,9 @@ cd EMOTION_BASED_MUSIC_WEBSITE
 npm start
 ```
 
-Open [localhost:8000](http://localhost:8000). The server uses Node's built-in SQLite, HTTP and cryptography modules. There are no npm packages to install. From the profile button, choose **Sign in / Create account**. Signed-in libraries are stored in SQLite. Guest favourites, recent activity, mood sessions and playlists stay in the current browser. If guest storage is full, blocked or unreadable, the profile shows a temporary library for the current tab. Earlier stored data stays on the device.
+Open [localhost:8000](http://localhost:8000). The server uses Node's built-in SQLite, HTTP and cryptography modules. There are no npm packages to install. Guests can choose **Log in** or **Sign up** on the home page. The dedicated pages are [login.html](http://localhost:8000/login.html) and [signup.html](http://localhost:8000/signup.html). Signed-in visitors who open either page return to the player. Signed-in libraries are stored in SQLite. Guest favourites, recent activity, mood sessions and playlists stay in the current browser. If guest storage is full, blocked or unreadable, the profile shows a temporary library for the current tab. Earlier stored data stays on the device.
 
-To run just the guest player on a static site, upload **index.html**, **style.css**, **app.js**, **catalog.js** and **core.js** to the same directory. Serve those files over HTTPS, or HTTP on localhost. The guest player includes discovery, streaming, saved mixes and analytics. Accounts, shared custom tracks and the feedback inbox require the Node server. Keep the SQLite database outside any static web root.
+To run just the guest player on a static site, upload **index.html**, **login.html**, **signup.html**, **style.css**, **app.js**, **account.js**, **api.js**, **catalog.js** and **core.js** to the same directory. Serve those files over HTTPS, or HTTP on localhost. The guest player includes discovery, streaming, saved mixes and analytics. Accounts, shared custom tracks and the feedback inbox require the Node server. Keep the SQLite database outside any static web root.
 
 ## Listening and playlists
 
@@ -22,7 +22,7 @@ To run just the guest player on a static site, upload **index.html**, **style.cs
 - Use the heart next to any track to save it before playing. Favourites retain the track details across reloads. Recently Played records a track when audio starts.
 - In **Playlist Builder**, select 5–30 tracks, a lyrics language and an energy level. Availability depends on the catalogue. Preview, reorder by shuffling, remove tracks, rename the mix and save it. Opening a mix in two tabs or on two devices is supported. If one copy changes or is deleted, saving the older draft offers **Save as a copy** and preserves the latest saved version. A library holds ten mixes, 500 favourites, the last 30 distinct tracks played and 2,000 mood selections.
 - The analytics chart covers the past seven days. Dashboard mood counts cover retained selections.
-- The player supports keyboard controls and a seek slider on mobile. With focus outside an interactive control, use Space to pause or resume, left/right arrows to change tracks and M to mute. Escape dismisses open navigation, search or account panels. Ambient animations respect reduced-motion preferences.
+- The player supports keyboard controls and a seek slider on mobile. With focus outside an interactive control, use Space to pause or resume, left/right arrows to change tracks and M to mute. Escape dismisses open navigation, or search. Ambient animations respect reduced-motion preferences.
 
 ## Hosting and administration
 
@@ -84,7 +84,8 @@ Set `CHROMIUM` to use a specific Chromium executable. GitHub Actions runs both s
 | Path | Responsibility |
 | --- | --- |
 | `index.html`, `style.css` | Accessible page structure, responsive layout and mood effects |
-| `app.js` | Navigation, account UI, playback, discovery, builder and administration |
+| `app.js` | Navigation, playback, discovery, builder and administration |
+| `login.html`, `signup.html`, `account.js`, `api.js` | Account pages, session checks and shared API requests |
 | `catalog.js` | Jamendo requests, response checks and pagination counts |
 | `core.js` | Shared track validation, playlist restoration and library operations |
 | `server.js` | Accounts, sessions, SQLite persistence, feedback inbox and admin APIs |

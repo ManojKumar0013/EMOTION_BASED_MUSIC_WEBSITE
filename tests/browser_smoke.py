@@ -1,6 +1,9 @@
 """Run with Python Playwright and Chromium. Uses a temporary database and local media fixtures."""
 import io
 import json
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
 import os
 import socket
 import subprocess
@@ -119,9 +122,21 @@ def run(base, browser):
     expect(page.locator("#playerTitle")).to_have_text("piano 0")
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     page.set_viewport_size({"width": 1280, "height": 800})
-    page.locator("#avatarBtn").click()
-    page.locator("#profileDrop [data-action=doLogout]").click()
-    page.locator("#tabSignup").click()
+    nav("home")
+    page.get_by_role("link", name="Sign up", exact=True).click()
+    expect(page).to_have_url(base + "/signup.html")
+    expect(page.get_by_role("heading", name="Create your account")).to_be_visible()
+    page.reload()
+    expect(page.locator("#signupName")).to_be_enabled()
+    page.get_by_role("link", name="Log in", exact=True).click()
+    expect(page).to_have_url(base + "/login.html")
+    page.go_back()
+    expect(page).to_have_url(base + "/signup.html")
+    page.set_viewport_size({"width": 320, "height": 640})
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+    page.get_by_role("button", name="Show password").click()
+    expect(page.locator("#signupPass")).to_have_attribute("type", "text")
+    page.get_by_role("button", name="Hide password").click()
     page.locator("#signupName").fill("Test Listener")
     page.locator("#signupEmail").fill("listener@example.org")
     page.locator("#signupPass").fill("an adequate test password")
@@ -132,12 +147,19 @@ def run(base, browser):
     page.locator("#profileDrop [data-action=doLogout]").click()
     expect(page.locator("#helloName")).to_contain_text("What are you")
     expect(page.locator("#favBadge")).to_have_text("1")
-    page.locator("#avatarBtn").click()
-    page.locator("#profileDrop [data-action=doLogout]").click()
+    page.goto(base + "/login")
+    expect(page).to_have_url(base + "/login.html")
     page.locator("#loginEmail").fill("listener@example.org")
+    page.locator("#loginPass").fill("wrong password")
+    page.locator("#loginForm [type=submit]").click()
+    expect(page.get_by_role("alert")).to_be_visible()
+    expect(page.get_by_role("alert")).to_contain_text("Incorrect email or password")
     page.locator("#loginPass").fill("an adequate test password")
     page.locator("#loginForm [type=submit]").click()
     expect(page.locator("#helloName")).to_have_text("Hey Test")
+    page.goto(base + "/signup")
+    expect(page).to_have_url(base + "/")
+    expect(page.get_by_role("link", name="Sign up", exact=True)).to_have_count(0)
     page.context.clear_cookies()
     page.locator("[data-mood=joy]").click()
     expect(page.locator("#helloName")).to_contain_text("What are you")
@@ -199,8 +221,65 @@ def run(base, browser):
     page.locator("#songGrid .song-fav-btn").first.click()
     expect(page.locator("#favBadge")).to_have_text("1")
     assert page.evaluate("localStorage.getItem('nextune.guest.v2')") == "{"
+    page.route("**/api/identity", lambda r: r.fulfill(status=404, body="static host"))
+    page.goto(base + "/signup.html")
+    expect(page.locator("#availability")).to_contain_text("guest listening")
+    expect(page.locator("#signupEmail")).to_be_disabled()
+    page.get_by_role("link", name="Continue listening as a guest").click()
+    expect(page.locator("#app")).to_be_visible()
+    page.unroute("**/api/identity")
+    page.route("**/api/identity", unavailable)
+    page.goto(base + "/login.html")
+    expect(page.locator("#retry")).to_be_visible()
+    page.unroute("**/api/identity", unavailable)
+    page.get_by_role("button", name="Retry connection").click()
+    expect(page.locator("#loginEmail")).to_be_enabled()
+    # Simulate a successful login response whose session cookie was not retained.
+    page.route("**/api/login", lambda r: r.fulfill(
+        content_type="application/json", body=json.dumps({"user": {"id": 1}})))
+    page.locator("#loginEmail").fill("listener@example.org")
+    page.locator("#loginPass").fill("an adequate test password")
+    page.locator("#loginForm [type=submit]").click()
+    expect(page.get_by_role("alert")).to_contain_text("allow cookies")
+    expect(page).to_have_url(base + "/login.html")
     assert not errors, errors
     context.close()
+
+
+def static_project_pages(browser):
+    class QuietStatic(SimpleHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+    # Serve only the public assets, inside a project subdirectory like GitHub Pages.
+    with tempfile.TemporaryDirectory() as tmp:
+        site = Path(tmp) / "nextune"
+        site.mkdir()
+        for asset in ("index.html", "login.html", "signup.html", "style.css", "api.js", "account.js",
+                      "app.js", "core.js", "catalog.js"):
+            (site / asset).write_bytes((ROOT / asset).read_bytes())
+        handler = partial(QuietStatic, directory=tmp)
+        with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+            worker = Thread(target=server.serve_forever, daemon=True)
+            worker.start()
+            try:
+                base = f"http://127.0.0.1:{server.server_port}/nextune/"
+                page = browser.new_page(viewport={"width": 320, "height": 640})
+                page.route("https://fonts.**/*", lambda r: r.abort())
+                page.goto(base)
+                page.get_by_role("navigation", name="Your account").get_by_role("link", name="Log in").click()
+                expect(page).to_have_url(base + "login.html")
+                expect(page.locator("#loginEmail")).to_be_disabled()
+                page.get_by_role("link", name="Create an account").click()
+                expect(page).to_have_url(base + "signup.html")
+                expect(page.locator("#availability")).to_contain_text("guest listening")
+                page.get_by_role("link", name="Continue listening as a guest").click()
+                expect(page).to_have_url(base)
+                expect(page.locator("#app")).to_be_visible()
+                page.close()
+            finally:
+                server.shutdown()
+                worker.join()
 
 
 if __name__ == "__main__":
@@ -222,6 +301,7 @@ if __name__ == "__main__":
                 browser = pw.chromium.launch(executable_path=os.getenv("CHROMIUM"),
                                              args=["--no-sandbox"])
                 run(base, browser)
+                static_project_pages(browser)
                 browser.close()
             print("Desktop, mobile, guest, account, library and playback flows passed.")
         finally:

@@ -2423,3 +2423,25 @@ button:disabled { cursor: default; opacity: .55; }
 }
 
 #startup { position: relative; z-index: 10; }
+
+.account-links { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.account-page { min-height: 100dvh; height: auto; max-height: none; overflow-y: auto; }
+html:has(.account-page) { overflow-y: auto; height: auto; max-height: none; }
+.account-shell { min-height: 100dvh; padding: 32px 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; background: radial-gradient(ellipse at 30% 15%, #281a3d, transparent 65%), #0c0b16; }
+.account-brand { font: 700 1.6rem var(--font-head); color: var(--text); text-decoration: none; }
+.account-shell h1 { font: 700 2rem var(--font-head); }
+.account-intro { color: var(--text2); margin: 8px 0 20px; }
+.account-shell fieldset { padding: 0; margin: 0; border: 0; min-width: 0; }
+.account-shell fieldset:disabled { opacity: .65; }
+.account-shell #availability:not(:empty), .account-shell #retry { margin-bottom: 14px; }
+.account-shell .pass-wrap input { padding-right: 64px; }
+.account-shell .pass-toggle { font-size: 13px; }
+.account-shell small, .account-shell legend span { color: var(--text2); font-size: 12px; }
+.account-shell legend { font-size: 14px; margin-bottom: 8px; }
+.account-shell .lang-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.account-shell .lang-grid label { padding: 4px 0; font-size: 14px; cursor: pointer; }
+.account-shell input[type=checkbox] { accent-color: #bf9cf1; }
+.account-switch { text-align: center; margin-top: 18px; }
+.account-switch a, .guest-return { color: #dec4ff; text-underline-offset: 3px; }
+.msg:not([hidden]) { display: block; }
+.account-shell .msg { margin-top: 12px; }
