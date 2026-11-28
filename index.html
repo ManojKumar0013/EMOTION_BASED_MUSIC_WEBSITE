@@ -3,23 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Discover independent music by mood, build playlists and save your favourite tracks with NexTune."/>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https:; media-src https:; connect-src 'self' https://api.jamendo.com; base-uri 'none'; form-action 'self'"/>
   <title>NexTune — Emotion Based Music Recommendation</title>
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=Nunito:wght@300;400;500;600;700;800;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet"/>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-
-<div class="loading-overlay" id="loadingOverlay">
-  <div class="loading-logo">
-    <span class="loading-wave">🎵</span>
-    <span class="loading-brand-text">NexTune</span>
-  </div>
-  <div class="loading-bar-wrap">
-    <div class="loading-bar-fill"></div>
-  </div>
-  <p class="loading-tagline">LOADING YOUR VIBE...</p>
-</div>
-
+<noscript>NexTune needs JavaScript to search and play music.</noscript>
 
 <div class="bg-canvas" id="bgCanvas">
   <div class="bg-orb orb-1" id="orb1"></div>
@@ -48,7 +39,7 @@
 
 <div class="toast" id="toast" role="alert" aria-live="polite"></div>
 
-<div class="profile-drop" id="profileDrop" role="menu">
+<div class="profile-drop" id="profileDrop" aria-label="Profile">
   <div class="pd-head">
     <div class="pd-avatar" id="pdAvatar"></div>
     <div class="pd-info">
@@ -57,27 +48,28 @@
     </div>
   </div>
   <div class="pd-sep"></div>
-  <div class="pd-item" onclick="navTo('dashboard');closeProfile()" role="menuitem">🏠 Dashboard</div>
-  <div class="pd-item" onclick="navTo('analytics');closeProfile()"  role="menuitem">📊 Mood Analytics</div>
-  <div class="pd-item" onclick="navTo('favorites');closeProfile()"  role="menuitem">❤️ Favourites</div>
-  <div class="pd-item" onclick="navTo('recent');closeProfile()"     role="menuitem">🕐 Recently Played</div>
-  <div class="pd-item" onclick="navTo('about');closeProfile()"      role="menuitem">ℹ️ About Us</div>
-  <div class="pd-item" onclick="navTo('contact');closeProfile()"    role="menuitem">📬 Contact</div>
-  <div class="pd-item" onclick="navTo('playlist-builder');closeProfile()" role="menuitem">🎛️ Playlist Builder</div>
+  <button type="button" class="pd-item" data-page="dashboard" >🏠 Dashboard</button>
+  <button type="button" class="pd-item" data-page="analytics"  >📊 Mood Analytics</button>
+  <button type="button" class="pd-item" data-page="favorites"  >❤️ Favourites</button>
+  <button type="button" class="pd-item" data-page="recent"     >🕐 Recently Played</button>
+  <button type="button" class="pd-item" data-page="about"      >ℹ️ About Us</button>
+  <button type="button" class="pd-item" data-page="contact"    >📬 Contact</button>
+  <button type="button" class="pd-item" data-page="playlist-builder" >🎛️ Playlist Builder</button>
   <div class="pd-sep"></div>
-  <div class="pd-item pd-admin-item" id="adminMenuItem"
-       onclick="navTo('admin');closeProfile()" role="menuitem"
-       style="display:none">⚙️ Admin Panel</div>
-  <div class="pd-item pd-danger" onclick="doLogout()" role="menuitem">🚪 Sign Out</div>
+  <button type="button" class="pd-item pd-admin-item" id="adminMenuItem"
+       data-page="admin"
+       hidden>⚙️ Admin Panel</button>
+  <button type="button" class="pd-item pd-danger" data-action="doLogout" >🚪 Sign Out</button>
 </div>
 
-<div id="app" style="display:none">
+<p id="startup" class="empty-state" role="status">Opening NexTune…</p>
+<div id="app" hidden>
 
   
   <header class="topbar" role="banner">
 
     <button class="menu-btn" id="menuBtn"
-            onclick="toggleSidebar()"
+            data-action="toggleSidebar"
             aria-label="Open navigation menu"
             aria-expanded="false">
       <span class="mline"></span>
@@ -95,12 +87,10 @@
         <path d="m21 21-4.35-4.35"/>
       </svg>
       <input class="search-input" id="searchInput" type="search"
-             placeholder="Search songs, artists, moods…"
-             oninput="handleSearch(this.value)"
-             onfocus="openSearchDrop()"
+             placeholder="Search tracks and artists…"
              aria-label="Search music"
              autocomplete="off"/>
-      <div class="search-results" id="searchResults" role="listbox"></div>
+      <div class="search-results" id="searchResults" aria-label="Search results"></div>
     </div>
 
     <div style="flex:1"></div>
@@ -111,19 +101,19 @@
     </div>
 
     <button class="avatar-btn" id="avatarBtn"
-            onclick="toggleProfile()"
+            data-action="toggleProfile"
             aria-label="Profile menu"
-            aria-haspopup="true">
+            aria-controls="profileDrop" aria-expanded="false">
     </button>
 
   </header>
 
   
   <div class="sidebar-overlay" id="sidebarOverlay"
-       onclick="closeSidebar()" aria-hidden="true"></div>
+       data-action="closeSidebar" aria-hidden="true"></div>
 
 
-  <nav class="sidebar" id="sidebar" aria-label="Main navigation">
+  <nav class="sidebar" id="sidebar" inert aria-label="Main navigation">
     <div class="sidebar-inner">
 
       <div class="sidebar-head">
@@ -133,86 +123,86 @@
 
       <p class="sidebar-section-lbl">Navigation</p>
 
-      <div class="sidebar-item" id="snav-home"
-           onclick="navTo('home');closeSidebar()">
+      <button type="button" class="sidebar-item" id="snav-home"
+           data-page="home">
         <span class="si-icon">🏠</span>
         <span class="si-label">Home</span>
-      </div>
-      <div class="sidebar-item" id="snav-dashboard"
-           onclick="navTo('dashboard');closeSidebar()">
+      </button>
+      <button type="button" class="sidebar-item" id="snav-dashboard"
+           data-page="dashboard">
         <span class="si-icon">📋</span>
         <span class="si-label">Dashboard</span>
-      </div>
-      <div class="sidebar-item" id="snav-favorites"
-           onclick="navTo('favorites');closeSidebar()">
+      </button>
+      <button type="button" class="sidebar-item" id="snav-favorites"
+           data-page="favorites">
         <span class="si-icon">❤️</span>
         <span class="si-label">Favourites</span>
         <span class="si-badge" id="favBadge">0</span>
-      </div>
-      <div class="sidebar-item" id="snav-recent"
-           onclick="navTo('recent');closeSidebar()">
+      </button>
+      <button type="button" class="sidebar-item" id="snav-recent"
+           data-page="recent">
         <span class="si-icon">🕐</span>
         <span class="si-label">Recently Played</span>
-      </div>
-      <div class="sidebar-item" id="snav-analytics"
-           onclick="navTo('analytics');closeSidebar()">
+      </button>
+      <button type="button" class="sidebar-item" id="snav-analytics"
+           data-page="analytics">
         <span class="si-icon">📊</span>
         <span class="si-label">Mood Analytics</span>
-      </div>
-      <div class="sidebar-item" id="snav-about"
-           onclick="navTo('about');closeSidebar()">
+      </button>
+      <button type="button" class="sidebar-item" id="snav-about"
+           data-page="about">
         <span class="si-icon">ℹ️</span>
         <span class="si-label">About Us</span>
-      </div>
-      <div class="sidebar-item" id="snav-contact"
-           onclick="navTo('contact');closeSidebar()">
+      </button>
+      <button type="button" class="sidebar-item" id="snav-contact"
+           data-page="contact">
         <span class="si-icon">📬</span>
         <span class="si-label">Contact</span>
-      </div>
-      <div class="sidebar-item" id="snav-playlist-builder"
-           onclick="navTo('playlist-builder');closeSidebar()">
+      </button>
+      <button type="button" class="sidebar-item" id="snav-playlist-builder"
+           data-page="playlist-builder">
         <span class="si-icon">🎛️</span>
         <span class="si-label">Playlist Builder</span>
-      </div>
+      </button>
 
       <p class="sidebar-section-lbl">Playlists</p>
 
-      <div class="sidebar-item" onclick="loadPlaylist('Happy','😊',this);closeSidebar()">
+      <button type="button" class="sidebar-item" data-preset="Happy">
         <span class="si-icon">😊</span><span class="si-label">Happy Vibes</span>
-      </div>
-      <div class="sidebar-item" onclick="loadPlaylist('Workout','💪',this);closeSidebar()">
+      </button>
+      <button type="button" class="sidebar-item" data-preset="Workout">
         <span class="si-icon">💪</span><span class="si-label">Workout</span>
-      </div>
-      <div class="sidebar-item" onclick="loadPlaylist('Chill','☁️',this);closeSidebar()">
+      </button>
+      <button type="button" class="sidebar-item" data-preset="Chill">
         <span class="si-icon">☁️</span><span class="si-label">Chill</span>
-      </div>
-      <div class="sidebar-item" onclick="loadPlaylist('Party','🎉',this);closeSidebar()">
+      </button>
+      <button type="button" class="sidebar-item" data-preset="Party">
         <span class="si-icon">🎉</span><span class="si-label">Party</span>
-      </div>
-      <div class="sidebar-item" onclick="loadPlaylist('Travel','✈️',this);closeSidebar()">
+      </button>
+      <button type="button" class="sidebar-item" data-preset="Travel">
         <span class="si-icon">✈️</span><span class="si-label">Travel</span>
-      </div>
-      <div class="sidebar-item" onclick="loadPlaylist('Wedding','💍',this);closeSidebar()">
+      </button>
+      <button type="button" class="sidebar-item" data-preset="Wedding">
         <span class="si-icon">💍</span><span class="si-label">Wedding</span>
-      </div>
-      <div class="sidebar-item" onclick="loadPlaylist('Kids','🧒',this);closeSidebar()">
+      </button>
+      <button type="button" class="sidebar-item" data-preset="Kids">
         <span class="si-icon">🧒</span><span class="si-label">Kids</span>
-      </div>
-      <div class="sidebar-item" onclick="loadPlaylist('Retro','📻',this);closeSidebar()">
+      </button>
+      <button type="button" class="sidebar-item" data-preset="Retro">
         <span class="si-icon">📻</span><span class="si-label">Retro</span>
-      </div>
+      </button>
 
       <p class="sidebar-section-lbl sidebar-admin-lbl"
-         id="sidebarAdminLbl" style="display:none">Admin</p>
-      <div class="sidebar-item sidebar-admin-item" id="snav-admin"
-           onclick="navTo('admin');closeSidebar()" style="display:none">
+         id="sidebarAdminLbl" hidden>Admin</p>
+      <button type="button" class="sidebar-item sidebar-admin-item" id="snav-admin"
+           data-page="admin" hidden>
         <span class="si-icon">⚙️</span>
         <span class="si-label">Admin Panel</span>
-      </div>
+      </button>
 
       <div class="sidebar-footer">
         <button class="btn btn-outline btn-full"
-                onclick="doLogout()">Sign Out</button>
+                data-action="doLogout">Sign Out</button>
       </div>
 
     </div>
@@ -229,99 +219,103 @@
         <div class="hello-block">
           <p  class="hello-time" id="timeLabel">Good morning</p>
           <h1 class="hello-name" id="helloName">Hey there 👋</h1>
-          <p  class="hello-sub">Mood detected . Music selected</p>
+          <p  class="hello-sub">Select how you feel to find your next track.</p>
         </div>
 
         
         <div class="section-hdr">
           <h2 class="section-title">Choose Your Mood</h2>
-          <p  class="section-sub">Your mood. Your music.</p>
+
         </div>
 
         
-        <div class="emotion-grid" id="emotionGrid" role="list">
+        <div class="emotion-grid" id="emotionGrid" role="group" aria-label="Mood">
 
-          <article class="emo-card joy-card"
-                   onclick="selectEmo('joy',this)"
-                   role="listitem" tabindex="0" aria-label="Joy">
-            <div class="emo-glow"></div>
+          <button type="button" class="emo-card joy-card"
+                   data-mood="joy"
+                   aria-pressed="false" aria-label="Joy">
+            <span class="emo-glow"></span>
             <span class="emo-emoji">😄</span>
             <strong class="emo-name">Joy</strong>
             <span class="emo-sub">Happy &amp; bright</span>
-          </article>
+          </button>
 
-          <article class="emo-card sad-card"
-                   onclick="selectEmo('sad',this)"
-                   role="listitem" tabindex="0" aria-label="Sad">
-            <div class="emo-glow"></div>
+          <button type="button" class="emo-card sad-card"
+                   data-mood="sad"
+                   aria-pressed="false" aria-label="Sad">
+            <span class="emo-glow"></span>
             <span class="emo-emoji">😢</span>
             <strong class="emo-name">Sad</strong>
             <span class="emo-sub">Need comfort</span>
-          </article>
+          </button>
 
-          <article class="emo-card angry-card"
-                   onclick="selectEmo('angry',this)"
-                   role="listitem" tabindex="0" aria-label="Angry">
-            <div class="emo-glow"></div>
+          <button type="button" class="emo-card angry-card"
+                   data-mood="angry"
+                   aria-pressed="false" aria-label="Angry">
+            <span class="emo-glow"></span>
             <span class="emo-emoji">😤</span>
             <strong class="emo-name">Angry</strong>
             <span class="emo-sub">Fired up</span>
-          </article>
+          </button>
 
-          <article class="emo-card fear-card"
-                   onclick="selectEmo('fear',this)"
-                   role="listitem" tabindex="0" aria-label="Anxious">
-            <div class="emo-glow"></div>
+          <button type="button" class="emo-card fear-card"
+                   data-mood="fear"
+                   aria-pressed="false" aria-label="Anxious">
+            <span class="emo-glow"></span>
             <span class="emo-emoji">😨</span>
             <strong class="emo-name">Anxious</strong>
             <span class="emo-sub">Overthinking</span>
-          </article>
+          </button>
 
-          <article class="emo-card calm-card"
-                   onclick="selectEmo('calm',this)"
-                   role="listitem" tabindex="0" aria-label="Calm">
-            <div class="emo-glow"></div>
+          <button type="button" class="emo-card calm-card"
+                   data-mood="calm"
+                   aria-pressed="false" aria-label="Calm">
+            <span class="emo-glow"></span>
             <span class="emo-emoji">😌</span>
             <strong class="emo-name">Calm</strong>
             <span class="emo-sub">Peaceful</span>
-          </article>
+          </button>
 
-          <article class="emo-card excited-card"
-                   onclick="selectEmo('excited',this)"
-                   role="listitem" tabindex="0" aria-label="Excited">
-            <div class="emo-glow"></div>
+          <button type="button" class="emo-card excited-card"
+                   data-mood="excited"
+                   aria-pressed="false" aria-label="Excited">
+            <span class="emo-glow"></span>
             <span class="emo-emoji">🤩</span>
             <strong class="emo-name">Excited</strong>
             <span class="emo-sub">Full energy</span>
-          </article>
+          </button>
 
-          <article class="emo-card disgust-card"
-                   onclick="selectEmo('disgust',this)"
-                   role="listitem" tabindex="0" aria-label="Disgust">
-            <div class="emo-glow"></div>
+          <button type="button" class="emo-card disgust-card"
+                   data-mood="disgust"
+                   aria-pressed="false" aria-label="Disgust">
+            <span class="emo-glow"></span>
             <span class="emo-emoji">🤢</span>
             <strong class="emo-name">Disgust</strong>
             <span class="emo-sub">Irritated</span>
-          </article>
+          </button>
 
-          <article class="emo-card love-card"
-                   onclick="selectEmo('love',this)"
-                   role="listitem" tabindex="0" aria-label="Love">
-            <div class="emo-glow"></div>
+          <button type="button" class="emo-card love-card"
+                   data-mood="love"
+                   aria-pressed="false" aria-label="Love">
+            <span class="emo-glow"></span>
             <span class="emo-emoji">🥰</span>
             <strong class="emo-name">Love</strong>
             <span class="emo-sub">Romantic</span>
-          </article>
+          </button>
 
         </div>
 
-        <div id="songsSection" style="display:none">
+        <section id="presetSection" aria-labelledby="presetTitle">
+          <h2 class="section-title" id="presetTitle">Browse playlists</h2>
+          <div id="homePresets" class="preset-grid"></div>
+        </section>
+
+        <div id="songsSection" hidden>
 
           <div class="section-hdr">
             <h2 class="section-title" id="songSectionTitle">🎵 Songs for you</h2>
             <div class="section-actions">
-              <select class="filter-select" id="genreFilter"
-                      onchange="applyFilter()" aria-label="Filter by genre">
+              <select class="filter-select" id="genreFilter" aria-label="Filter by genre">
                 <option value="">All Genres</option>
                 <option value="pop">Pop</option>
                 <option value="rock">Rock</option>
@@ -332,14 +326,14 @@
                 <option value="hiphop">Hip-Hop</option>
               </select>
               <button class="btn btn-sm"
-                      onclick="loadMoreSongs()">Load more</button>
+                      id="loadMore" data-action="loadMoreSongs">Load more</button>
             </div>
           </div>
 
           
-          <div class="song-grid" id="songGrid" role="list"></div>
+          <p id="feedStatus" role="status"></p><div class="song-grid" id="songGrid" role="list"></div>
 
-          <p class="stream-label" id="streamLabel" style="display:none">
+          <p class="stream-label" id="streamLabel" hidden>
             🎵 Streaming via <strong>Jamendo</strong> · Free &amp; legal music
           </p>
 
@@ -387,7 +381,7 @@
 
         <div class="card mt-20">
           <h3 class="card-title">Recent Activity</h3>
-          <div id="dashRecent">
+          <div id="dashRecent" role="list">
             <p class="empty-hint">Nothing yet — start listening!</p>
           </div>
         </div>
@@ -400,12 +394,12 @@
         <div class="section-hdr">
           <h2 class="section-title">❤️ Your Favourites</h2>
           <button class="btn btn-danger-ghost btn-sm"
-                  onclick="clearFavorites()">Clear all</button>
+                  data-action="clearFavorites">Clear all</button>
         </div>
 
         <div class="song-grid" id="favoritesGrid" role="list"></div>
 
-        <div class="empty-state" id="favEmpty" style="display:none">
+        <div class="empty-state" id="favEmpty" hidden>
           <span class="empty-icon">💔</span>
           <p>No favourites yet.<br>Tap ❤️ on any song to save it.</p>
         </div>
@@ -417,12 +411,12 @@
         <div class="section-hdr">
           <h2 class="section-title">🕐 Recently Played</h2>
           <button class="btn btn-danger-ghost btn-sm"
-                  onclick="clearRecent()">Clear</button>
+                  data-action="clearRecent">Clear</button>
         </div>
 
         <div class="recent-list-wrap" id="recentList" role="list"></div>
 
-        <div class="empty-state" id="recentEmpty" style="display:none">
+        <div class="empty-state" id="recentEmpty" hidden>
           <span class="empty-icon">🎵</span>
           <p>Nothing played yet.<br>Pick a mood and start listening!</p>
         </div>
@@ -505,7 +499,7 @@
             <p class="card-text mt-12">
               Select how you feel — happy, sad, energetic, calm — and NexTune
               instantly surfaces the perfect playlist using the
-              <strong>Jamendo API</strong> (600 000+ free, legal tracks).
+              <strong>Jamendo API</strong>.
               The background reacts to your mood with live animations
               (rain, fire, breathing rings, floating hearts) inspired by
               the film <em>Inside Out</em>.
@@ -518,7 +512,7 @@
               <li><span class="tech-badge">HTML5</span> Semantic structure &amp; accessibility</li>
               <li><span class="tech-badge">CSS3</span> Glassmorphism, animations, media queries</li>
               <li><span class="tech-badge">JavaScript</span> Web Audio API, Fetch, LocalStorage</li>
-              <li><span class="tech-badge">Jamendo API</span> 600K+ free songs</li>
+              <li><span class="tech-badge">Jamendo API</span> Independent music catalogue</li>
               <li><span class="tech-badge">Web Audio API</span> Real-time music visualiser</li>
             </ul>
           </div>
@@ -576,7 +570,7 @@
             <p class="card-text">
               This project recommends music based on your emotions.
               Built by a team of four students from
-              <strong>Amrita School of Computing, Amaravati</strong>
+              <strong>Amrita School of Computing</strong>
               as part of the User Interface Design course.
             </p>
             <div class="contact-links mt-20">
@@ -584,7 +578,7 @@
                  href="https://github.com/ManojKumar0013/EMOTION_BASED_MUSIC_WEBSITE" target="_blank"
                  rel="noopener noreferrer">🐙 GitHub Repository</a>
               <a class="contact-link-btn"
-                 href="#" onclick="navTo('about');return false">
+                 href="#" data-page="about">
                  👥 Meet the Team</a>
             </div>
           </div>
@@ -592,28 +586,28 @@
           
           <div class="card">
             <h3 class="card-title">Contact Us</h3>
-            <div class="msg ok" id="contactSuccess" style="display:none">
-              ✓ Message sent! We'll get back to you soon.
+            <div class="msg ok" id="contactSuccess" hidden>
+              ✓ Your message was delivered to the NexTune inbox.
             </div>
             <div class="field">
               <label for="cName">Name</label>
-              <input type="text"   id="cName"
+              <input type="text"   id="cName" maxlength="80"
                      placeholder="Your name"
                      autocomplete="name"/>
             </div>
             <div class="field">
               <label for="cEmail">Email</label>
-              <input type="email"  id="cEmail"
+              <input type="email"  id="cEmail" maxlength="254"
                      placeholder="your@email.com"
                      autocomplete="email"/>
             </div>
             <div class="field">
               <label for="cMsg">Message</label>
-              <textarea id="cMsg" rows="4"
+              <textarea id="cMsg" maxlength="4000" rows="4"
                         placeholder="Your message here…"></textarea>
             </div>
             <button class="btn btn-accent mt-12"
-                    onclick="submitContact()">Send Message →</button>
+                    data-action="submitContact">Send Message →</button>
           </div>
 
         </div>
@@ -628,29 +622,29 @@
           <p class="page-hero-sub">Manage songs, users &amp; site content</p>
         </div>
 
-        <div class="admin-tabs" role="tablist">
+        <div class="admin-tabs" aria-label="Admin sections">
           <button class="admin-tab active"
-                  onclick="switchAdminTab('songs',this)"
-                  role="tab" aria-selected="true">🎵 Songs</button>
+                  data-admin-tab="songs"
+                  aria-pressed="true">🎵 Songs</button>
           <button class="admin-tab"
-                  onclick="switchAdminTab('users',this)"
-                  role="tab" aria-selected="false">👤 Users</button>
+                  data-admin-tab="users"
+                  aria-pressed="false">👤 Users</button>
           <button class="admin-tab"
-                  onclick="switchAdminTab('site',this)"
-                  role="tab" aria-selected="false">🌐 Site</button>
+                  data-admin-tab="site"
+                  aria-pressed="false">🌐 Site</button>
         </div>
 
         <div class="admin-panel active" id="adminTab-songs"
-             role="tabpanel">
+             >
           <div class="card">
             <div class="card-hdr-row">
               <h3 class="card-title">Song List</h3>
               <button class="btn btn-accent btn-sm"
-                      onclick="toggleAddSong()">+ Add New Song</button>
+                      data-action="toggleAddSong">+ Add New Song</button>
             </div>
 
             
-            <div id="addSongForm" class="add-form" style="display:none">
+            <div id="addSongForm" class="add-form" hidden>
               <div class="form-row">
                 <div class="field">
                   <label for="asSongTitle">Title</label>
@@ -685,8 +679,8 @@
                 <input type="url" id="asSongArt" placeholder="https://…"/>
               </div>
               <div class="form-actions">
-                <button class="btn btn-accent" onclick="addAdminSong()">Save Song</button>
-                <button class="btn btn-ghost" onclick="toggleAddSong()">Cancel</button>
+                <button class="btn btn-accent" data-action="addAdminSong">Save Song</button>
+                <button class="btn btn-ghost" data-action="toggleAddSong">Cancel</button>
               </div>
             </div>
 
@@ -694,19 +688,21 @@
           </div>
         </div>
 
-        <div class="admin-panel" id="adminTab-users" role="tabpanel">
+        <div class="admin-panel" id="adminTab-users" >
           <div class="card">
             <h3 class="card-title">Registered Users</h3>
             <div id="adminUserList" class="admin-list mt-12"></div>
           </div>
         </div>
 
-        <div class="admin-panel" id="adminTab-site" role="tabpanel">
+        <div class="admin-panel" id="adminTab-site" >
           <div class="card">
             <h3 class="card-title">Site Statistics</h3>
             <div class="stat-row mt-12" id="adminSiteStats"></div>
             <div class="card mt-20">
-              <h3 class="card-title">Manage Playlists</h3>
+              <h3 class="card-title">Feedback inbox</h3>
+              <div id="adminInbox"></div>
+              <h3 class="card-title mt-20">Manage Playlists</h3>
               <p class="card-text">Playlists are dynamically generated from Jamendo API
                  based on mood tags. Use the Jamendo dashboard to adjust content
                  licensing and track availability.</p>
@@ -719,134 +715,42 @@
 
       </section>
 
-    <section class="page" id="page-playlist-builder" aria-label="Vue Playlist Builder">
-
-      <div id="vuePlaylistApp">
-
-        <div class="vpb-hero">
-          <h1 class="vpb-title">🎛️ Mood Playlist Builder</h1>
-          <p class="vpb-sub">Build, customise and save your own mood-based playlists</p>
+      <section class="page" id="page-playlist-builder" aria-label="Playlist builder">
+        <div class="page-hero">
+          <h1 class="page-hero-title">Mood playlist builder</h1>
+          <p class="page-hero-sub">Choose a mood, language and tempo to build your mix.</p>
         </div>
-
-        <div class="vpb-card">
-          <h2 class="vpb-card-title">① Select a Mood</h2>
-          <div class="vpb-mood-grid">
-            <button v-for="m in moods" :key="m.key"
-                    class="vpb-mood-btn"
-                    :class="{ 'vpb-mood-btn--active': selectedMood === m.key }"
-                    :style="{ '--mc': m.color }"
-                    @click="selectMood(m.key)">
-              <span class="vpb-mood-emoji">{{ m.emoji }}</span>
-              <span class="vpb-mood-label">{{ m.label }}</span>
-            </button>
-          </div>
-        </div>
-
-        <div class="vpb-card" v-if="selectedMood">
-          <h2 class="vpb-card-title">② Playlist Settings</h2>
+        <form id="builderForm" class="vpb-card">
           <div class="vpb-settings-grid">
-            <div class="vpb-field">
-              <label class="vpb-label">Playlist Name</label>
-              <input class="vpb-input" v-model="playlistName"
-                     :placeholder="'My ' + moodLabel + ' Mix'" maxlength="40"/>
-            </div>
-            <div class="vpb-field">
-              <label class="vpb-label">Number of Songs</label>
-              <input class="vpb-input" type="number" v-model.number="songCount" min="5" max="30"/>
-            </div>
-            <div class="vpb-field">
-              <label class="vpb-label">Preferred Language</label>
-              <select class="vpb-select" v-model="language">
-                <option value="">Any Language</option>
-                <option v-for="l in languages" :key="l" :value="l">{{ l }}</option>
-              </select>
-            </div>
-            <div class="vpb-field">
-              <label class="vpb-label">Energy Level</label>
-              <div class="vpb-energy-row">
-                <span class="vpb-energy-lbl">😴 Low</span>
-                <input type="range" class="vpb-range" v-model.number="energy" min="1" max="5"/>
-                <span class="vpb-energy-lbl">⚡ High</span>
-                <span class="vpb-energy-val">{{ energyLabel }}</span>
-              </div>
-            </div>
+            <label class="vpb-field">Mood <select id="builderMood" class="vpb-select"></select></label>
+            <label class="vpb-field">Playlist name <input id="builderName" class="vpb-input" maxlength="40" placeholder="My mood mix"/></label>
+            <label class="vpb-field">Track count <input id="builderCount" class="vpb-input" type="number" min="5" max="30" required value="12"/></label>
+            <label class="vpb-field">Lyrics language <select id="builderLang" class="vpb-select"><option value="">Any language</option></select></label>
+            <label class="vpb-field">Energy <select id="builderEnergy" class="vpb-select"><option value="1">Mellow</option><option value="2">Easy</option><option value="3" selected>Balanced</option><option value="4">High</option><option value="5">Maximum</option></select></label>
           </div>
-          <button class="vpb-build-btn" @click="buildPlaylist" :disabled="building">
-            <span v-if="!building">🎵 Build Playlist</span>
-            <span v-else>⏳ Fetching songs…</span>
-          </button>
-        </div>
-
-        <div class="vpb-card" v-if="playlist.length">
-          <div class="vpb-playlist-header">
-            <h2 class="vpb-card-title">③ Your Playlist — {{ finalName }}</h2>
-            <div class="vpb-playlist-meta">
-              <span class="vpb-meta-chip">🎵 {{ playlist.length }} songs</span>
-              <span class="vpb-meta-chip">{{ moodLabel }}</span>
-              <span class="vpb-meta-chip" v-if="language">{{ language }}</span>
-            </div>
-          </div>
-          <div class="vpb-song-list">
-            <transition-group name="vpb-fade" tag="div">
-              <div v-for="(song, idx) in playlist" :key="song.id"
-                   class="vpb-song-row"
-                   :class="{ 'vpb-song-row--playing': currentIdx === idx }">
-                <span class="vpb-song-num">{{ idx + 1 }}</span>
-                <img class="vpb-song-art"
-                     :src="song.image || 'https://via.placeholder.com/48/1a1a2e/a855f7?text=🎵'"
-                     :alt="song.name"
-                     @error="$event.target.src='https://via.placeholder.com/48/1a1a2e/a855f7?text=🎵'"/>
-                <div class="vpb-song-info">
-                  <span class="vpb-song-name">{{ song.name }}</span>
-                  <span class="vpb-song-artist">{{ song.artist }}</span>
-                </div>
-                <div class="vpb-song-actions">
-                  <button class="vpb-icon-btn" @click="playSong(idx)">{{ currentIdx === idx ? '🔊' : '▶' }}</button>
-                  <button class="vpb-icon-btn" :class="{ 'vpb-icon-btn--fav': isFav(song.id) }" @click="toggleFavVue(song)">{{ isFav(song.id) ? '❤️' : '♡' }}</button>
-                  <button class="vpb-icon-btn vpb-icon-btn--remove" @click="removeSong(idx)">✕</button>
-                </div>
-              </div>
-            </transition-group>
-          </div>
+          <button class="vpb-build-btn" id="buildMix">Build playlist</button>
+          <p id="builderStatus" role="status"></p>
+        </form>
+        <div id="draftPanel" class="vpb-card" hidden>
+          <h2 class="vpb-card-title" id="draftTitle">Your mix</h2>
+          <div id="draftList" class="vpb-song-list" role="list"></div>
           <div class="vpb-actions-bar">
-            <button class="vpb-act-btn" @click="savePlaylist">💾 Save Playlist</button>
-            <button class="vpb-act-btn vpb-act-btn--ghost" @click="shufflePlaylist">🔀 Shuffle</button>
-            <button class="vpb-act-btn vpb-act-btn--danger" @click="clearPlaylist">🗑 Clear</button>
+            <button class="vpb-act-btn" id="saveMix">Save playlist</button>
+            <button class="vpb-act-btn" id="shuffleMix">Shuffle</button>
+            <button class="vpb-act-btn" id="clearMix">Clear</button>
           </div>
         </div>
-
-        <div class="vpb-card" v-if="savedPlaylists.length">
-          <h2 class="vpb-card-title">📂 Saved Playlists <span class="vpb-count">{{ savedPlaylists.length }}</span></h2>
-          <div class="vpb-saved-list">
-            <div v-for="(pl, i) in savedPlaylists" :key="i" class="vpb-saved-row">
-              <div class="vpb-saved-info">
-                <span class="vpb-saved-name">{{ pl.name }}</span>
-                <span class="vpb-saved-meta">{{ pl.songs }} songs · {{ pl.mood }}</span>
-              </div>
-              <div class="vpb-saved-actions">
-                <button class="vpb-act-btn" @click="loadSaved(i)">▶ Load</button>
-                <button class="vpb-act-btn vpb-act-btn--danger" @click="deleteSaved(i)">✕</button>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div class="vpb-empty" v-if="!selectedMood">
-          <div class="vpb-empty-icon">🎛️</div>
-          <p>Select a mood above to start building your playlist</p>
-        </div>
-
-      </div>
-    </section>
+        <div class="vpb-card"><h2 class="vpb-card-title">Saved playlists</h2><div id="savedList"></div></div>
+      </section>
 
     </div>
   </main>
 
-  <div class="player-bar" id="playerBar"
+  <div class="player-bar" id="playerBar" inert
        role="region" aria-label="Music player">
     <div class="player-inner">
 
-      <img class="player-art" id="playerArt" src="" alt="Album art"/>
+      <img class="player-art" id="playerArt" alt=""/>
 
       <div class="player-info">
         <span class="player-title"  id="playerTitle">Select a song</span>
@@ -855,23 +759,18 @@
 
       <div class="player-seek">
         <span class="seek-time" id="seekCurrent">0:00</span>
-        <div class="seek-bar" id="seekBar"
-             onclick="seekAudio(event)"
-             role="slider" aria-label="Song progress"
-             aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-          <div class="seek-fill" id="seekFill" style="width:0%"></div>
-        </div>
+        <input id="seekBar" class="seek-range" type="range" min="0" max="100" step="0.1" value="0" aria-label="Song progress"/>
         <span class="seek-time" id="seekTotal">0:00</span>
       </div>
 
       <div class="player-controls">
-        <button class="ctrl-btn" onclick="prevSong()"
+        <button class="ctrl-btn" data-action="prevSong"
                 aria-label="Previous song" title="Previous">⏮</button>
         <button class="ctrl-btn ctrl-play" id="playBtn"
-                onclick="togglePlay()" aria-label="Play or Pause">▶</button>
-        <button class="ctrl-btn" onclick="nextSong()"
+                data-action="togglePlay" aria-label="Play or Pause">▶</button>
+        <button class="ctrl-btn" data-action="nextSong"
                 aria-label="Next song" title="Next">⏭</button>
-        <button class="ctrl-btn ctrl-stop" onclick="stopAudio()"
+        <button class="ctrl-btn ctrl-stop" data-action="stopAudio"
                 aria-label="Stop and close player" title="Stop">⏹</button>
       </div>
 
@@ -879,12 +778,11 @@
         <span class="vol-icon" aria-hidden="true">🔊</span>
         <input type="range" class="vol-slider" id="volSlider"
                min="0" max="1" step="0.01" value="0.8"
-               oninput="setVolume(this.value)"
                aria-label="Volume"/>
       </div>
 
       <button class="ctrl-btn fav-player-btn" id="playerFavBtn"
-              onclick="toggleFavPlayer()"
+              data-action="toggleFavPlayer"
               aria-label="Toggle favourite">♡</button>
 
     </div>
@@ -893,42 +791,30 @@
 </div>
 
 
-<div id="authWrap">
+<div id="authWrap" role="dialog" aria-label="NexTune account" hidden>
   <div class="auth-screen">
     <div class="auth-card">
 
       <div class="auth-brand">
         <span class="auth-wave">🎵</span>
         <span class="auth-brand-name">NexTune</span>
-        <p class="auth-brand-sub">Music that feels you</p>
+        <p class="auth-brand-sub">Your NexTune account</p>
       </div>
 
       <div class="auth-tabs">
         <button class="auth-tab active" id="tabLogin"
-                onclick="switchAuthTab('login')">Sign In</button>
+                data-auth-tab="login">Sign In</button>
         <button class="auth-tab" id="tabSignup"
-                onclick="switchAuthTab('signup')">Create Account</button>
+                data-auth-tab="signup">Create Account</button>
       </div>
 
-      <div id="loginForm">
+      <form id="loginForm">
 
-        <div class="msg err" id="loginErr" role="alert" style="display:none"></div>
-
-        <button class="btn-google" onclick="googleSignIn()">
-          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-            <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-            <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-            <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
-            <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
-          </svg>
-          Continue with Google
-        </button>
-
-        <div class="auth-divider">or with email</div>
+        <div class="msg err" id="loginErr" role="alert" hidden></div>
 
         <div class="field">
           <label for="loginEmail">Email</label>
-          <input type="email" id="loginEmail"
+          <input type="email" id="loginEmail" required maxlength="254"
                  placeholder="you@email.com"
                  autocomplete="email"/>
         </div>
@@ -936,49 +822,36 @@
         <div class="field">
           <label for="loginPass">Password</label>
           <div class="pass-wrap">
-            <input type="password" id="loginPass"
+            <input type="password" id="loginPass" required maxlength="256"
                    placeholder="••••••••"
                    autocomplete="current-password"
-                   onkeydown="if(event.key==='Enter')doLogin()"/>
+                   />
             <button class="pass-toggle"
-                    onclick="togglePassVis('loginPass',this)"
+                    data-password="loginPass"
                     aria-label="Show or hide password"
                     type="button">👁</button>
           </div>
         </div>
 
         <button class="btn btn-accent btn-full mt-12"
-                onclick="doLogin()">Sign In →</button>
+                type="submit">Sign In →</button>
+      </form>
 
-      </div>
+      <form id="signupForm" hidden>
 
-      <div id="signupForm" style="display:none">
-
-        <div class="msg err" id="signupErr" role="alert" style="display:none"></div>
-        <div class="msg ok"  id="signupOk"  role="status" style="display:none"></div>
-
-        <button class="btn-google" onclick="googleSignIn()">
-          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-            <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-            <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-            <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
-            <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
-          </svg>
-          Sign up with Google
-        </button>
-
-        <div class="auth-divider">or with email</div>
+        <div class="msg err" id="signupErr" role="alert" hidden></div>
+        <div class="msg ok"  id="signupOk"  role="status" hidden></div>
 
         <div class="field">
           <label for="signupName">Full Name</label>
-          <input type="text" id="signupName"
+          <input type="text" id="signupName" required maxlength="80"
                  placeholder="Your full name"
                  autocomplete="name"/>
         </div>
 
         <div class="field">
           <label for="signupEmail">Email</label>
-          <input type="email" id="signupEmail"
+          <input type="email" id="signupEmail" required maxlength="254"
                  placeholder="you@email.com"
                  autocomplete="email"/>
         </div>
@@ -986,11 +859,11 @@
         <div class="field">
           <label for="signupPass">Password</label>
           <div class="pass-wrap">
-            <input type="password" id="signupPass"
-                   placeholder="minimum 6 characters"
+            <input type="password" id="signupPass" required minlength="12" maxlength="256"
+                   placeholder="at least 12 characters"
                    autocomplete="new-password"/>
             <button class="pass-toggle"
-                    onclick="togglePassVis('signupPass',this)"
+                    data-password="signupPass"
                     aria-label="Show or hide password"
                     type="button">👁</button>
           </div>
@@ -1001,30 +874,28 @@
             <span class="field-hint">(select all you enjoy)</span>
           </label>
           <div class="lang-grid">
-            <div class="lang-chip"    onclick="toggleLang(this,'English')">🇬🇧 English</div>
-            <div class="lang-chip on" onclick="toggleLang(this,'Hindi')">🇮🇳 Hindi</div>
-            <div class="lang-chip"    onclick="toggleLang(this,'Tamil')">🎵 Tamil</div>
-            <div class="lang-chip"    onclick="toggleLang(this,'Telugu')">🎶 Telugu</div>
-            <div class="lang-chip on" onclick="toggleLang(this,'Malayalam')">🌴 Malayalam</div>
-            <div class="lang-chip"    onclick="toggleLang(this,'Kannada')">🎼 Kannada</div>
-            <div class="lang-chip"    onclick="toggleLang(this,'Korean')">🇰🇷 Korean</div>
-            <div class="lang-chip"    onclick="toggleLang(this,'Spanish')">🇪🇸 Spanish</div>
+            <button type="button" class="lang-chip"    data-lang="English">🇬🇧 English</button>
+            <button type="button" class="lang-chip on" data-lang="Hindi">🇮🇳 Hindi</button>
+            <button type="button" class="lang-chip"    data-lang="Tamil">🎵 Tamil</button>
+            <button type="button" class="lang-chip"    data-lang="Telugu">🎶 Telugu</button>
+            <button type="button" class="lang-chip on" data-lang="Malayalam">🌴 Malayalam</button>
+            <button type="button" class="lang-chip"    data-lang="Kannada">🎼 Kannada</button>
+            <button type="button" class="lang-chip"    data-lang="Korean">🇰🇷 Korean</button>
+            <button type="button" class="lang-chip"    data-lang="Spanish">🇪🇸 Spanish</button>
           </div>
         </div>
 
         <button class="btn btn-accent btn-full mt-12"
-                onclick="doSignup()">Create Account →</button>
-
-      </div>
-
+                type="submit">Create Account →</button>
+      </form>
+      <button type="button" class="btn btn-outline btn-full mt-12" id="guestBtn">Continue as guest</button>
     </div>
   </div>
 </div>
 
 <audio id="audioEl" preload="none" crossorigin="anonymous"></audio>
 
-<script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
-<script src="app.js"></script>
+<script type="module" src="app.js"></script>
 
 </body>
 </html>

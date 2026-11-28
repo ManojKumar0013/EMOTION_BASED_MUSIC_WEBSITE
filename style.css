@@ -2382,3 +2382,42 @@ button { cursor: pointer; border: none; background: none; font-family: var(--fon
 .vpb-fade-enter-active, .vpb-fade-leave-active { transition: all .3s var(--ease); }
 .vpb-fade-enter-from  { opacity: 0; transform: translateY(8px); }
 .vpb-fade-leave-to    { opacity: 0; transform: translateX(-10px); }
+
+[hidden] { display: none !important; }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:disabled { cursor: default; opacity: .55; }
+.sidebar-item, .pd-item, .sr-item { width: 100%; background: transparent; border: 0; text-align: left; }
+#app { height: 100dvh; max-height: 100dvh; }
+.seek-range { width: 100%; min-width: 42px; accent-color: #dab7ff; }
+#feedStatus, #builderStatus { color: var(--text2); margin: .6rem 0; }
+#feedStatus:empty, #builderStatus:empty { display: none; }
+.song-art, .recent-art, .player-art, .sr-art { background: linear-gradient(135deg, #5f447a, #24344c); }
+#adminInbox p { white-space: pre-wrap; overflow-wrap: anywhere; padding: .6rem 0; }
+.vpb-field { color: var(--text2); }
+#authWrap { align-items: safe center; }
+@media (max-width: 900px) {
+  .player-inner { flex-wrap: wrap; padding-block: 5px; height: auto; gap: 6px; }
+  .player-bar { height: auto; }
+  .player-seek { order: 1; display: flex; flex: 1 0 100%; }
+}
+@media (max-width: 600px) {
+  .topbar { gap: 6px; padding-inline: 8px; }
+  .search-wrap { min-width: 0; flex: 1; }
+  .topbar > div[style] { display: none; }
+  .search-results { position: fixed; top: var(--topbar-h); left: 8px; right: 8px; }
+  .page-scroll { padding-bottom: 140px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  .visualizer-wrap, .star-layer, .rain-layer, .fire-layer, .heart-layer, .breathe-layer { display: none; }
+}
+
+#presetSection { margin: 26px 0; }
+.preset-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 16px; }
+.preset-card { display: grid; gap: 5px; text-align: left; padding: 14px 18px; border-radius: var(--r-md); border: 1px solid var(--border); background: var(--surface); }
+.preset-card:hover { background: var(--surface2); }
+.preset-card span { color: var(--text2); font-size: 13px; }
+@media (max-width: 600px) {
+  .preset-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .preset-card { padding: 12px 14px; }
+}

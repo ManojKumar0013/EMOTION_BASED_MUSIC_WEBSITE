@@ -1,338 +1,91 @@
-#  NexTune — Emotion-Based Music Recommendation
+# NexTune
 
-<div align="center">
+NexTune is an emotion-based music player built for a User Interface Design project at Amrita School of Computing. Pick one of eight moods or a preset, browse independent music from Jamendo, and build a mix by language and energy level. Start listening as a guest or create an account to carry your library between devices.
 
-![NexTune Banner](https://img.shields.io/badge/NexTune-Emotion%20Music-blueviolet?style=for-the-badge&logo=music&logoColor=white)
-![HTML5](https://img.shields.io/badge/HTML5-E34F26?style=for-the-badge&logo=html5&logoColor=white)
-![CSS3](https://img.shields.io/badge/CSS3-1572B6?style=for-the-badge&logo=css3&logoColor=white)
-![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?style=for-the-badge&logo=javascript&logoColor=black)
-![Vue.js](https://img.shields.io/badge/Vue.js-35495E?style=for-the-badge&logo=vuedotjs&logoColor=4FC08D)
-![Jamendo API](https://img.shields.io/badge/Jamendo-API-orange?style=for-the-badge)
+## Run the full app
 
-**Pick your mood. Feel the music. Experience the vibe.**
+Install Node.js 24 or later and run the following commands.
 
-[Features](#-features) · [Mood Effects](#-mood-visual-effects) · [Getting Started](#-getting-started) · [Project Structure](#-project-structure) · [API](#-api-reference) · [Contributing](#-contributing)
-
-</div>
-
----
-
-##  Overview
-
-NexTune is a fully client-side, emotion-driven music web app that recommends and streams real songs based on how you feel. Select from 8 distinct moods, and NexTune dynamically fetches tracks from the [Jamendo API](https://developer.jamendo.com/v3.0), applies a matching immersive visual effect, and lets you build, save, and manage personal playlists — all without a backend.
-
----
-
-##  Features
-
-###  Mood-Based Music
-- **8 emotion modes** — Joy, Sad, Angry, Fear, Calm, Excited, Disgust, Love
-- Each mood maps to a Jamendo music tag and fetches live, royalty-free tracks
-- Genre filter to narrow results within any mood
-- Load More pagination for endless discovery
-
-###  Immersive Visual Effects
-Every mood triggers a unique full-screen ambient animation (see [Mood Effects](#-mood-visual-effects) below).
-
-###  Music Player
-- Persistent bottom player bar with artwork, title, and artist
-- Play / Pause / Previous / Next controls
-- Seek bar with timestamp display
-- Volume slider
-- Favourite toggle directly from the player
-- Web Audio API visualizer (48-bar frequency spectrum)
-- Keyboard shortcuts: `Space` play/pause · `→` next · `←` previous · `M` mute
-
-### 📋 Playlist Builder *(Vue.js powered)*
-- Choose mood, language, song count (up to 30), and energy level
-- Fetch and preview a full playlist before saving
-- Shuffle, remove individual tracks, and save up to 10 playlists to localStorage
-- Load or delete saved playlists at any time
-
-###  Favourites & Recently Played
-- Favourite any track from the song grid or player bar
-- Live badge counter on the sidebar
-- Dedicated Favourites page with one-click play queue
-- Recently Played history (last 30 tracks), playable as a queue
-
-###  Mood Analytics Dashboard
-- Bar chart visualising how often each mood has been selected
-- Stats: total songs played, favourites count, mood sessions count
-- Quick-access recommended playlists
-
-###  Live Search
-- Real-time song search with debounce (300 ms)
-- Inline dropdown results, click to enqueue and play immediately
-
-###  Auth System
-- Sign up / Log in with email & password (localStorage, hashed)
-- Google Sign-In stub (demo mode — swap in Firebase Auth for production)
-- Multi-language preference selection at sign-up
-- Admin role: designated admin email unlocks the Admin Panel
-
-###  Admin Panel
-- Add custom songs (name, artist, image URL, audio URL, mood tag)
-- Custom songs are injected at the top of the relevant mood queue
-- Delete songs from the admin list
-
-###  Pre-built Playlists
-Happy · Workout · Chill · Party · Travel · Wedding · Kids · Retro — available from the sidebar at any time.
-
----
-
-##  Mood Visual Effects
-
-| Mood | Effect | Implementation |
-|------|--------|---------------|
-| 😄 **Joy** | Floating soap bubbles rising from the bottom | CSS `@keyframes` + JS DOM generation |
-| 😢 **Sad** | Falling rain streaks | CSS `@keyframes rainfall` + JS DOM |
-| 😤 **Angry** | Rising fire particles | CSS `@keyframes fireRise` + JS DOM |
-| 😌 **Calm** | Pulsing concentric breathe rings | CSS `@keyframes breathePulse` |
-| 🥰 **Love** | Floating emoji hearts | CSS `@keyframes floatHeart` + JS DOM |
-| 🤩 **Excited** | Audio-reactive neon bar visualizer | Canvas 2D API + Web Audio FFT |
-| 🤢 **Disgust** | Screen distortion & hue warp | SVG `feTurbulence` / `feDisplacementMap` filter + CSS |
-| 😨 **Fear** | Dark ambient orbs (no particle layer) | CSS orb gradient animation |
-
-All effects are layered behind the UI at `z-index: 1` with `pointer-events: none` and transition in/out smoothly at `opacity` over 1.4 s.
-
----
-
-##  Getting Started
-
-### Prerequisites
-
-No build tools, no package manager, no server required.
-
-- A modern browser (Chrome 90+, Firefox 88+, Safari 15+, Edge 90+)
-- An internet connection (for Jamendo API and Google Fonts)
-
-### Installation
-
-```bash
-# Clone the repository
-git clone https://github.com/your-username/nextune.git
-
-# Navigate into the project
-cd nextune
+```sh
+git clone https://github.com/ManojKumar0013/EMOTION_BASED_MUSIC_WEBSITE.git
+cd EMOTION_BASED_MUSIC_WEBSITE
+npm start
 ```
 
-### Running Locally
+Open [localhost:8000](http://localhost:8000). The server uses Node's built-in SQLite, HTTP and cryptography modules. There are no npm packages to install. From the profile button, choose **Sign in / Create account**. Signed-in libraries are stored in SQLite. Guest favourites, recent activity, mood sessions and playlists stay in the current browser.
 
-Simply open `index.html` in your browser:
+To run just the guest player on a static site, upload **index.html**, **style.css**, **app.js**, **catalog.js** and **core.js** to the same directory. Serve those files over HTTPS, or HTTP on localhost. The guest player includes discovery, streaming, saved mixes and analytics. Accounts, shared custom tracks and the feedback inbox require the Node server. Keep the SQLite database outside any static web root.
 
-```bash
-# macOS
-open index.html
+## Listening and playlists
 
-# Linux
-xdg-open index.html
+- Choose a mood, browse a preset or search by track or artist. The genre filter and pagination apply to the current feed. Switching feeds leaves the playing queue intact.
+- Use the heart next to any track to save it before playing. Favourites retain the track details across reloads. Recently Played records a track when audio starts.
+- In **Playlist Builder**, select 5–30 tracks, a lyrics language and an energy level. Availability depends on the catalogue. Preview, reorder by shuffling, remove tracks, rename the mix and save it. A library holds ten mixes, 500 favourites, the last 30 distinct tracks played and 2,000 mood selections.
+- The analytics chart covers the past seven days. Dashboard mood counts cover retained selections.
+- The player supports keyboard controls and a seek slider on mobile. With focus outside an interactive control, use Space to pause or resume, left/right arrows to change tracks and M to mute. Escape dismisses open navigation, search or account panels. Ambient animations respect reduced-motion preferences.
 
-# Windows
-start index.html
+## Hosting and administration
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `PORT` | `8000` | HTTP listener |
+| `HOST` | `127.0.0.1` | Bind address |
+| `NEXTUNE_DB` | `data/nextune.sqlite` | SQLite database on a persistent, writable volume |
+| `JAMENDO_CLIENT_ID` | Existing public demo ID | Jamendo app identifier sent to browsers |
+| `NODE_ENV` | Development | Set to `production` behind HTTPS for Secure session cookies |
+
+For a public instance, put the Node server behind an HTTPS reverse proxy that preserves the public Host header. Back up the database using SQLite's online backup facility or take a filesystem snapshot with the service stopped. Keep the database and its WAL files together. Configure your own public Jamendo client ID and review Jamendo's terms for your intended use. On static hosting the demo ID is in `catalog.js`.
+
+**Administrator setup.** Register an ordinary account, verify who controls it, then run this command on the server with the same `NEXTUNE_DB` setting. Reload the profile menu to open **Admin Panel**.
+
+```sh
+node server.js grant-admin operator@example.org
 ```
 
-Or serve it with any static file server:
+Admins can manage HTTPS custom audio and artwork, view registered users and read submitted feedback in the Site tab. Contact submissions are delivered to this inbox. The app sends no email. Account registration uses email as a login name. Email verification, password recovery and Google OAuth are outside this release.
 
-```bash
-# Using VS Code Live Server extension (recommended)
-# Right-click index.html → "Open with Live Server"
+Sessions are revocable and expire after seven days. Passwords use salted scrypt. Rate limits are applied to the direct network peer. If the app sits behind a proxy, configure per-client limits at the edge and account for the shared upstream limit of 30 authentication attempts per ten minutes.
 
-# Using Python
-python -m http.server 8000
-# Visit http://localhost:8000
+## Upgrading an existing browser
 
-# Using Node.js npx
-npx serve .
-# Visit http://localhost:3000
+The original release stored demo identities, roles and listening records on the device. Create a new account for the server edition. Old password hashes and admin flags are never submitted to the server.
+
+If this browser has legacy listening data on the same origin, open **Dashboard → Import earlier listening history** while using the guest player. Import is optional because the previous library was shared by everyone using that browser. It keeps existing guest records first when collections reach their limits and copies available favourites, recent tracks, saved mixes and mood history into the guest library. For ID-only favourites, it looks up available Jamendo tracks. Earlier storage stays in place. Site operators can review and re-add custom tracks through the admin panel.
+
+## Changes from the original release
+
+| Finding in the original implementation | Upgrade |
+| --- | --- |
+| A signup email determined admin status. Browser storage held passwords and roles. | Server-side account checks, salted password hashing, expiring HttpOnly cookies and operator-granted admin access. |
+| All accounts shared listening history and playlists under the same local keys. | Account libraries are tied to database user IDs. Guest data has a separate store. |
+| Song IDs, artwork links and other dynamic values were interpolated into HTML or event handlers. | Track and user values are rendered through DOM text and attribute APIs. Media URLs are validated and scripts are restricted to the same origin. |
+| The builder wrote to a different queue, and language and energy selections did not affect requests. | All playback entry points use the same queue API. Builder settings map to Jamendo language and speed filters. |
+| Favourite IDs could outlive their metadata. Network responses could overwrite a newer mood, and pagination could count custom songs. | Full track records persist. Requests have cancellation, timeouts and retry states. Offsets count raw catalogue results. |
+| Playing a track, loading metadata and actually hearing it were counted inconsistently. | History updates on the media playing event. Unavailable Jamendo streams get one catalogue refresh. |
+| Feedback showed “sent” after writing to local storage, and the builder loaded an unpinned Vue script from a CDN. | Feedback is acknowledged after a server write. The builder runs locally as a JavaScript module. |
+| Mood cards and progress controls depended on pointer input. | Native buttons, form labels, keyboard seeking and reduced-motion support cover the primary flows. |
+
+## Verification
+
+Run the library and API regression suite with `npm test`. The browser smoke suite uses a temporary SQLite database, deterministic catalogue responses and a playable WAV fixture. It covers guest and account flows at mobile and desktop sizes.
+
+```sh
+python -m pip install playwright
+python -m playwright install chromium
+python tests/browser_smoke.py
 ```
 
-> **Note:** The Web Audio API visualizer and some browser APIs require a server context (not `file://`). Use Live Server or any local HTTP server for the full experience.
+Set `CHROMIUM` to use a specific Chromium executable. GitHub Actions runs both suites on pushes and pull requests.
 
----
+## Project files
 
-##  Project Structure
+| Path | Responsibility |
+| --- | --- |
+| `index.html`, `style.css` | Accessible page structure, responsive layout and mood effects |
+| `app.js` | Navigation, account UI, playback, discovery, builder and administration |
+| `catalog.js` | Jamendo requests, response checks and pagination counts |
+| `core.js` | Shared track validation, playlist restoration and library operations |
+| `server.js` | Accounts, sessions, SQLite persistence, feedback inbox and admin APIs |
+| `tests/` | Library, server and browser regression coverage |
 
-```
-nextune/
-├── index.html       # App shell — all pages, layers, and player markup
-├── style.css        # All styles — layout, components, animations, mood effects
-├── app.js           # All logic — auth, audio, mood effects, API, Vue playlist builder
-└── README.md        # This file
-```
-
-### Key Sections in `app.js`
-
-| Section | Description |
-|---------|-------------|
-| Constants & State | API keys, mood tag maps, color maps, global state variables |
-| Auth | `doLogin`, `doSignup`, `googleSignIn`, `loginUser`, `doLogout` |
-| Navigation | `navTo`, `toggleSidebar`, `updateGreeting` |
-| Mood & Background | `selectEmo`, `applyMoodBackground`, `resetBackground` |
-| Visual Effects | `buildStars`, `buildRain`, `buildFire`, `buildHearts`, `buildBubbles`, `startNeonBars`, `stopNeonBars` |
-| Song Fetching | `fetchSongs`, `fetchSearchResults`, `loadPlaylist` |
-| Player | `playSongAt`, `togglePlay`, `prevSong`, `nextSong`, `seekAudio`, `setVolume` |
-| Web Audio | `connectVisualizer`, `buildVisualizer`, `drawVisualizer` |
-| Favourites | `toggleFav`, `renderFavorites`, `clearFavorites` |
-| Recent | `addToRecent`, `renderRecent`, `clearRecent` |
-| Dashboard & Analytics | `refreshDashboard`, `renderAnalytics` |
-| Admin | `renderAdmin`, `addAdminSong`, `deleteAdminSong` |
-| Vue Playlist Builder | `mountVuePlaylistBuilder` — full Vue 3 component |
-| Utilities | `showToast`, `fmtTime`, `escHtml`, `hashPass`, `timeAgo`, `moodEmoji` |
-
----
-
-##  API Reference
-
-### Jamendo API
-
-NexTune uses the [Jamendo v3.0 REST API](https://developer.jamendo.com/v3.0) for all music data.
-
-| Endpoint | Usage |
-|----------|-------|
-| `GET /tracks/` | Fetch tracks by mood tag, genre filter, name search |
-
-**Key parameters used:**
-
-```
-client_id     — Public API key (bundled in app.js)
-tags          — Mood tag (e.g. happy, relaxing, energetic)
-fuzzytags     — Optional genre filter
-namesearch    — For live search
-limit         — Results per page (max 30 for playlist builder, 20 for mood feed)
-offset        — Pagination
-include       — musicinfo (genre metadata)
-audioformat   — mp32 (MP3 128kbps stream URL)
-```
-
-> The included `client_id` is a public demo key. For production use, [register your own](https://developer.jamendo.com/v3.0) at no cost.
-
----
-
-##  Configuration
-
-All configuration lives at the top of `app.js`:
-
-```js
-const JAMENDO_CLIENT_ID = 'your_client_id_here';
-
-const EMO_TAGS = {           // Mood → Jamendo tag mapping
-  joy     : 'happy',
-  sad     : 'sad',
-  angry   : 'energetic',
-  calm    : 'relaxing',
-  excited : 'dance',
-  disgust : 'grunge',
-  fear    : 'ambient',
-  love    : 'romantic',
-};
-
-const ADMIN_EMAIL = 'admin@nextune.com';   // Change to your admin email
-```
-
----
-
-##  Authentication Notes
-
-NexTune uses a **client-side only** auth system for demonstration purposes:
-
-- Passwords are obfuscated with a simple hash (not cryptographically secure)
-- All user data lives in `localStorage` — clearing browser data logs everyone out
-- **For production**, replace with a real auth provider such as [Firebase Authentication](https://firebase.google.com/docs/auth), [Supabase](https://supabase.com/), or [Auth0](https://auth0.com/)
-
-The Google Sign-In button is a UI stub. To wire it up:
-1. Set up a Firebase project and enable Google Auth
-2. Replace the `googleSignIn()` function body with `firebase.auth().signInWithPopup(provider)`
-
----
-
-## Keyboard Shortcuts
-
-| Key | Action |
-|-----|--------|
-| `Space` | Play / Pause |
-| `→` | Next song |
-| `←` | Previous song |
-| `M` | Mute / Unmute |
-
-> Shortcuts are disabled when focus is inside an input or textarea.
-
----
-
-## Browser Support
-
-| Browser | Support |
-|---------|---------|
-| Chrome 90+ | ✅ Full |
-| Edge 90+ | ✅ Full |
-| Firefox 88+ | ✅ Full |
-| Safari 15+ | ✅ Full |
-| Mobile Chrome / Safari | ✅ Responsive |
-
-> SVG filter effects (`feTurbulence` distortion for Disgust mood) may render differently across browsers but degrade gracefully.
-
----
-
-## Contributing
-
-Contributions are welcome! Here's how to get started:
-
-1. **Fork** the repository
-2. **Create** a feature branch
-   ```bash
-   git checkout -b feature/your-feature-name
-   ```
-3. **Commit** your changes
-   ```bash
-   git commit -m "feat: add your feature description"
-   ```
-4. **Push** to your fork
-   ```bash
-   git push origin feature/your-feature-name
-   ```
-5. **Open a Pull Request** against `main`
-
-### Commit Message Convention
-
-This project follows [Conventional Commits](https://www.conventionalcommits.org/):
-
-| Prefix | Use for |
-|--------|---------|
-| `feat:` | New features |
-| `fix:` | Bug fixes |
-| `style:` | CSS / visual changes |
-| `refactor:` | Code restructuring without behaviour change |
-| `docs:` | Documentation updates |
-| `chore:` | Tooling, dependencies, config |
-
----
-## Roadmap
-
-- [ ] Firebase Auth integration (Google, Email)
-- [ ] Firestore backend for cross-device favourites & history
-- [ ] Last.fm scrobbling support
-- [ ] Dark / Light theme toggle
-- [ ] PWA support with offline caching
-- [ ] Drag-and-drop playlist reordering
-- [ ] Share playlist via URL
-- [ ] Lyrics display via Genius API
-
----
-
-## License
-
-This project is open source and available under the [MIT License](LICENSE).
-
----
-
-## Acknowledgements
-
-- [Jamendo](https://www.jamendo.com/) — Royalty-free music API powering all tracks
-- [Vue.js](https://vuejs.org/) — Playlist Builder component
-- [Google Fonts](https://fonts.google.com/) — Playfair Display, Nunito, Space Mono
-- [Web Audio API](https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API) — Real-time frequency analysis for the neon visualizer
-
----
-
-<div align="center">
-  Made with ❤️ and 🎵 &nbsp;|&nbsp; <a href="#">Back to top ↑</a>
-</div>
+The original team is credited on the About page. Music and artwork are supplied by their respective artists through [Jamendo](https://www.jamendo.com/). See the [Jamendo tracks API](https://developer.jamendo.com/v3.0/tracks) for catalogue parameters.
