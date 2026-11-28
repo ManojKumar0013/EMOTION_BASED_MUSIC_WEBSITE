@@ -12,6 +12,7 @@ import time
 import wave
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
+from email import message_from_bytes
 from urllib.request import urlopen
 
 from playwright.sync_api import expect, sync_playwright
@@ -25,6 +26,21 @@ def audio_fixture():
         audio.setparams((1, 1, 8000, 0, "NONE", "not compressed"))
         audio.writeframes(bytes([128]) * 8000 * 20)
     return stream.getvalue()
+
+
+def read_mail(env, purpose):
+    inbox = Path(env["NEXTUNE_FIXTURE_INBOX"])
+    for _ in range(100):
+        for path in inbox.glob("*.eml"):
+            message = message_from_bytes(path.read_bytes())
+            for line in message.get_payload().splitlines():
+                parsed = urlparse(line)
+                values = parse_qs(parsed.fragment)
+                if parsed.hostname == "nextune.example" and values.get("purpose") == [purpose]:
+                    path.unlink()
+                    return parsed.fragment
+        time.sleep(0.03)
+    raise AssertionError("Local mail handoff did not complete")
 
 
 def run(base, browser, env):
@@ -58,11 +74,12 @@ def run(base, browser, env):
         page.locator("#menuBtn").click()
         page.locator("#snav-" + name).click()
 
-    joy = page.locator("[data-mood=joy]")
+    joy = page.locator("button[data-mood=joy]")
     expect(page.locator("#app")).to_be_visible()
     expect(joy).to_be_visible()
     joy.focus()
     expect(joy).to_be_focused()
+    assert joy.evaluate("(el) => getComputedStyle(el).outlineStyle !== 'none' || getComputedStyle(el).boxShadow !== 'none'")
     joy.press("Enter")
     expect(joy).to_have_attribute("aria-pressed", "true")
     try:
@@ -82,7 +99,7 @@ def run(base, browser, env):
     nav("recent")
     expect(page.locator("#recentList article")).to_have_count(1)
     nav("home")
-    page.locator("[data-mood=sad]").click()
+    page.locator("button[data-mood=sad]").click()
     expect(page.locator("#feedStatus")).to_contain_text("Retry")
     expect(page.locator("#playerTitle")).to_have_text("happy 0")
     page.locator("[data-action=nextSong]").click()
@@ -149,9 +166,16 @@ def run(base, browser, env):
     page.locator("#signupEmail").fill("listener@example.org")
     page.locator("#signupPass").fill("an adequate test password")
     page.locator("#signupForm [type=submit]").click()
+    expect(page).to_have_url(base + "/manage.html")
+    page.get_by_role("button", name="Send verification link").click()
+    fragment = read_mail(env, "verify")
+    page.goto(base + "/manage.html#" + fragment)
+    page.get_by_role("button", name="Confirm my email address").click()
+    expect(page.locator("#accountName")).to_have_text("Email verified.")
+    page.get_by_role("link", name="Return to player").click()
     expect(page.locator("#helloName")).to_have_text("Hey Test")
     expect(page.locator("#favBadge")).to_have_text("0")
-    page.locator("[data-mood=joy]").click()
+    page.locator("button[data-mood=joy]").click()
     page.locator("#songGrid .song-fav-btn").first.click()
     expect(page.locator("#favBadge")).to_have_text("1")
     page.locator("#songGrid .song-play-btn").first.click()
@@ -205,7 +229,7 @@ def run(base, browser, env):
     expect(page).to_have_url(base + "/")
     expect(page.get_by_role("link", name="Sign up", exact=True)).to_have_count(0)
     page.context.clear_cookies()
-    page.locator("[data-mood=joy]").click()
+    page.locator("button[data-mood=joy]").click()
     expect(page.locator("#helloName")).to_contain_text("What are you")
     expect(page.locator("#favBadge")).to_have_text("1")
 
@@ -226,7 +250,7 @@ def run(base, browser, env):
     page.unroute("**/api/session", unavailable)
     page.route("**/api/session", lambda r: r.fulfill(status=404, body="static host"))
     page.reload()
-    expect(page.locator("[data-mood=joy]")).to_be_visible()
+    expect(page.locator("button[data-mood=joy]")).to_be_visible()
     nav("contact")
     expect(page.locator("#page-contact")).to_contain_text("Project feedback")
     page.evaluate("""localStorage.setItem('mt_moods', JSON.stringify([{mood:'calm',ts:100000}]));
@@ -251,7 +275,7 @@ def run(base, browser, env):
       };
     }""")
     nav("home")
-    page.locator("[data-mood=calm]").click()
+    page.locator("button[data-mood=calm]").click()
     page.locator("#songGrid .song-fav-btn").first.click()
     expect(page.locator("#favBadge")).to_have_text("2")
     expect(page.locator("#pdEmail")).to_have_text("Temporary library · this tab only")
@@ -261,7 +285,7 @@ def run(base, browser, env):
     page.evaluate("localStorage.setItem('nextune.guest.v2', '{')")
     page.reload()
     expect(page.locator("#pdEmail")).to_have_text("Temporary library · this tab only")
-    page.locator("[data-mood=joy]").click()
+    page.locator("button[data-mood=joy]").click()
     page.locator("#songGrid .song-fav-btn").first.click()
     expect(page.locator("#favBadge")).to_have_text("1")
     assert page.evaluate("localStorage.getItem('nextune.guest.v2')") == "{"
@@ -312,6 +336,28 @@ def run(base, browser, env):
     expect(page.locator("#adminSongList")).to_contain_text("Revised recording")
     page.locator("[data-admin-tab=site]").click()
     expect(page.locator("#adminInbox")).to_contain_text("A local listening note")
+    visitor = browser.new_context()
+    reset_page = visitor.new_page()
+    reset_page.goto(base + "/login.html")
+    reset_page.get_by_role("link", name="Forgot your password?").click()
+    reset_page.get_by_label("Account email").fill("listener@example.org")
+    reset_page.get_by_role("button", name="Request a password reset").click()
+    expect(reset_page.locator("#status")).to_contain_text("If this address")
+    reset_page.goto(base + "/manage.html#" + read_mail(env, "reset"))
+    reset_page.get_by_label("New password").fill("another adequate test password")
+    reset_page.get_by_role("button", name="Save new password").click()
+    expect(reset_page.locator("#loginEmail")).to_be_enabled()
+    reset_page.locator("#loginEmail").fill("listener@example.org")
+    reset_page.locator("#loginPass").fill("another adequate test password")
+    reset_page.locator("#loginForm [type=submit]").click()
+    expect(reset_page.locator("#helloName")).to_have_text("Hey Test")
+    reset_page.goto(base + "/manage.html")
+    reset_page.locator("summary").click()
+    reset_page.get_by_label("Current password").fill("another adequate test password")
+    reset_page.get_by_label("Type DELETE to confirm").fill("DELETE")
+    reset_page.get_by_role("button", name="Delete account permanently").click()
+    expect(reset_page.locator("#helloName")).to_contain_text("What are you")
+    visitor.close()
     assert not errors, errors
     context.close()
 
@@ -361,6 +407,17 @@ if __name__ == "__main__":
         sock.close()
         base = f"http://127.0.0.1:{port}"
         env = dict(os.environ, NEXTUNE_DB=str(Path(tmp) / "test.sqlite"), PORT=str(port), HOST="127.0.0.1")
+        adapter = Path(tmp) / "local-mail"
+        adapter.write_text("""#!/usr/bin/env python3
+import os, sys, uuid
+from pathlib import Path
+target = Path(os.environ['NEXTUNE_FIXTURE_INBOX']) / uuid.uuid4().hex
+target.write_bytes(sys.stdin.buffer.read())
+target.rename(target.with_suffix('.eml'))
+""")
+        adapter.chmod(0o700)
+        env.update(NEXTUNE_SENDMAIL=str(adapter), NEXTUNE_MAIL_FROM="noreply@example.org",
+                   NEXTUNE_PUBLIC_ORIGIN="https://nextune.example", NEXTUNE_FIXTURE_INBOX=tmp)
         proc = subprocess.Popen(["node", "server.js"], cwd=ROOT, env=env)
         try:
             for _ in range(60):

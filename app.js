@@ -201,7 +201,7 @@ function selectFeed(key, preset = false) {
   navTo('home');
   feed.tag = preset ? presets[key] : MOODS[key];
   feed.mood = preset ? '' : key;
-  for (const btn of all('[data-mood]')) {
+  for (const btn of all('button[data-mood]')) {
     const active = btn.dataset.mood === feed.mood;
     btn.classList.toggle('on', active);
     btn.setAttribute('aria-pressed', active);
