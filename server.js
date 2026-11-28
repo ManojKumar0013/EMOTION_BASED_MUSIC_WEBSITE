@@ -129,7 +129,7 @@ export async function createServer({ database = process.env.NEXTUNE_DB || resolv
       if (route === 'GET /api/session') {
         if (compact) return send({ user:user ? profile(user) : null, compact:true, expiresInMs:user ? user.expires-Date.now() : null, clientId });
         const library = user ? JSON.parse(db.prepare('SELECT library FROM users WHERE id=?').get(user.id).library) : null;
-        return send({ user: user ? profile(user) : null, library, expiresInMs: user ? Math.max(0, user.expires - Date.now()) : null, songs: songPage().items, clientId });
+        return send({ user: user ? profile(user) : null, library, expiresInMs: user ? Math.max(0, user.expires - Date.now()) : null, songs: db.prepare('SELECT data FROM songs ORDER BY rowid DESC').all().map(row => JSON.parse(row.data)), clientId });
       }
       const ip = clientAddress(req,trusted);
       if (route === 'POST /api/signup' || route === 'POST /api/login') {

@@ -18,6 +18,9 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: 24
+      - name: Check JavaScript modules
+        run: |
+          for module in *.js; do node --check "$module"; done
       - run: npm test
       - uses: actions/setup-python@v6
         with:
@@ -33,3 +36,26 @@ jobs:
             sudo apt-get install -y nginx
           fi
           python tests/proxy_smoke.py
+
+  live-catalogue:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    continue-on-error: true
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: Sample public Jamendo catalogue and stream separately from fixture tests
+        run: |
+          node --input-type=module <<'JS'
+          import { findTracks } from './catalog.js';
+          const {songs} = await findTracks({tags:'happy',limit:1},{signal:AbortSignal.timeout(8000)});
+          if (!songs.length) throw Error('No playable track returned.');
+          const response = await fetch(songs[0].audio,{method:'HEAD',signal:AbortSignal.timeout(8000)});
+          console.log('Catalogue returned a playable record. Stream HEAD HTTP',response.status);
+          if (!response.ok) process.exitCode = 1;
+          JS

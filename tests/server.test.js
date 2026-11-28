@@ -274,3 +274,22 @@ test('trusted peer selection, retry timing, DB permissions and consistent online
   assert.equal((await restored('/api/login',details,undefined,headers)).status,429);
   assert.equal((await (await restored('/api/export',undefined,cookie)).json()).user.email,details.email);
 });
+
+test('opening a prior SQLite database preserves accounts and their existing libraries',async t => {
+  const dir = await mkdtemp(join(tmpdir(),'nextune-migration-'));
+  t.after(() => rm(dir,{recursive:true,force:true}));
+  const database = join(dir,'old.sqlite');
+  const old = new DatabaseSync(database);
+  const state = {favourites:[],recent:[],plays:9,moods:[],playlists:[]};
+  try {
+    old.exec('CREATE TABLE users(id INTEGER PRIMARY KEY,email TEXT UNIQUE,name TEXT,salt TEXT,hash TEXT,langs TEXT,admin INTEGER DEFAULT 0,library TEXT); CREATE TABLE songs(id TEXT PRIMARY KEY,data TEXT); CREATE TABLE sessions(token TEXT PRIMARY KEY,user_id INTEGER REFERENCES users(id),expires INTEGER)');
+    old.prepare('INSERT INTO users VALUES(4,?,?,?,?,?,?,?)').run(details.email,'Legacy','old-salt','old-digest','[]',0,JSON.stringify(state));
+    old.prepare('INSERT INTO sessions VALUES(?,?,?)').run(digest('local-migration-fixture'),4,Date.now()+60000);
+  } finally { old.close(); }
+  const req = await fixture(t,{database});
+  const result = await (await req('/api/export',undefined,'nextune=local-migration-fixture')).json();
+  assert.equal(result.user.id,4);
+  assert.equal(result.user.verified,false);
+  assert.deepEqual(result.library,state);
+  assert.equal((await req('/api/verification',{},'nextune=local-migration-fixture')).status,503);
+});

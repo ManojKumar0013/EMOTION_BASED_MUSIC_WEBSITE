@@ -69,7 +69,7 @@ export function accountServices(db, mailer, passwordHash) {
   function issue(account,purpose) {
     if (!mailer) throw fail(503,'Email delivery is unavailable.');
     if (pending >= 32) throw fail(503,'Email delivery is busy.');
-    if (!account || (purpose === 'reset' && !account.verified) || (purpose === 'verify' && account.verified)) return;
+    if (!account || !emailPattern.test(account.email) || (purpose === 'reset' && !account.verified) || (purpose === 'verify' && account.verified)) return;
     const secret = randomBytes(32).toString('hex');
     const hash = digest(secret);
     db.prepare('INSERT OR REPLACE INTO mail_tokens VALUES(?,?,?,?)').run(hash,account.id,purpose,Date.now()+1200000);

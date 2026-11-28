@@ -1,6 +1,6 @@
 import { requestApi } from './api.js';
 import { MOODS, LANGUAGES, SPEEDS, emptyLibrary, change, restore, tracks, playlist } from './core.js';
-import { DEFAULT_CLIENT_ID, findTracks } from './catalog.js';
+import { DEFAULT_CLIENT_ID, findTracks, refreshTrack } from './catalog.js';
 
 const $ = id => document.getElementById(id);
 const all = selector => [...document.querySelectorAll(selector)];
@@ -264,7 +264,7 @@ async function fetchFeed(append) {
     renderFeed();
   } catch (e) {
     if (task.signal.aborted) return;
-    $('feedStatus').replaceChildren('Could not load tracks. ', button('Retry', 'Retry loading tracks', () => fetchFeed(append)));
+    $('feedStatus').replaceChildren(e.status === 429 ? e.message+' ' : 'Could not load tracks. ', button('Retry', 'Retry loading tracks', () => fetchFeed(append)));
     feed.more = append;
   } finally {
     if (feed.controller === task) { feed.controller = null; $('loadMore').hidden = !feed.more; }
@@ -715,10 +715,14 @@ async function editCatalog(remove) {
 let adminPages;
 const adminLists = {
   songs: {list:'adminSongList',more:'moreSongs',empty:'No custom tracks yet.',row:song => {
-      const row = node('div','admin-row');
-      row.append(node('span','admin-row-info',song.name + ' — ' + song.artist),button('Edit','Edit ' + song.name,() => songForm(song)),button('Delete','Delete ' + song.name,() => {
-        if (confirm('Delete this track?')) editCatalog(song).catch(e => toast(e.message));
-    }},
+    const row = node('div','admin-row');
+    const edit = button('Edit','Edit '+song.name,() => songForm(song));
+    const remove = button('Delete','Delete '+song.name,() => {
+      if (confirm('Delete this track?')) editCatalog(song).catch(e => toast(e.message));
+    });
+    row.append(node('span','admin-row-info',song.name+' — '+song.artist),edit,remove);
+    return row;
+  }},
   users: { list: 'adminUserList', more: 'moreUsers', empty: 'No users.', row: u => node('p','admin-row',u.name + ' · ' + u.email + (u.admin ? ' · Admin' : '')) },
   messages: { list: 'adminInbox', more: 'moreMessages', empty: 'No messages yet.', row: m => node('p','card-text',m.name + ' · ' + m.email + '\n' + m.message) }
 };
@@ -814,10 +818,8 @@ async function recoverStream() {
   if (retried === generation || !/^\d+$/.test(song.id)) { toast('This stream is unavailable. Choose another track.'); return; }
   retried = generation;
   try {
-    const { songs } = await findTracks({ id:song.id, limit:1 }, { clientId,signal:AbortSignal.timeout(8000) });
+    const refreshed = await refreshTrack(song,{clientId,signal:AbortSignal.timeout(8000)});
     if (generation !== selection) return;
-    const refreshed = songs.find(item => item.id === song.id);
-    if (!refreshed) throw Error();
     queue[index] = refreshed;
     describeTrack(refreshed);
     audio.src = refreshed.audio;
