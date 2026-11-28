@@ -25,7 +25,8 @@ def audio_fixture():
 
 
 def run(base, browser):
-    page = browser.new_page(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
+    context = browser.new_context(viewport={"width": 390, "height": 844}, reduced_motion="reduce")
+    page = context.new_page()
     errors = []
     calls = []
     page.on("pageerror", lambda e: errors.append(str(e)))
@@ -95,6 +96,23 @@ def run(base, browser):
     page.get_by_role("button", name="Load Morning").click()
     expect(page.locator("#builderLang")).to_have_value("hi")
     expect(page.locator("#draftTitle")).to_have_text("Morning")
+    other_tab = page.context.new_page()
+    other_tab.route("https://fonts.**/*", lambda r: r.abort())
+    other_tab.goto(base)
+    other_tab.locator("#menuBtn").click()
+    other_tab.locator("#snav-playlist-builder").click()
+    other_tab.get_by_role("button", name="Load Morning").click()
+    other_tab.locator("#builderName").fill("Updated in another tab")
+    other_tab.locator("#saveMix").click()
+    expect(other_tab.locator("#savedList")).to_contain_text("Updated in another tab")
+    page.locator("#builderName").fill("My draft")
+    page.locator("#saveMix").click()
+    expect(page.locator("#copyMix")).to_be_visible()
+    expect(page.locator("#savedList")).to_contain_text("Updated in another tab")
+    page.locator("#copyMix").click()
+    expect(page.locator("#savedList")).to_contain_text("My draft (copy)")
+    expect(page.locator("#savedList .vpb-saved-row")).to_have_count(2)
+    other_tab.close()
     page.locator("#searchInput").fill("piano")
     expect(page.locator(".sr-item")).to_have_count(8)
     page.locator(".sr-item").first.click()
@@ -114,6 +132,32 @@ def run(base, browser):
     page.locator("#profileDrop [data-action=doLogout]").click()
     expect(page.locator("#helloName")).to_contain_text("What are you")
     expect(page.locator("#favBadge")).to_have_text("1")
+    page.locator("#avatarBtn").click()
+    page.locator("#profileDrop [data-action=doLogout]").click()
+    page.locator("#loginEmail").fill("listener@example.org")
+    page.locator("#loginPass").fill("an adequate test password")
+    page.locator("#loginForm [type=submit]").click()
+    expect(page.locator("#helloName")).to_have_text("Hey Test")
+    page.context.clear_cookies()
+    page.locator("[data-mood=joy]").click()
+    expect(page.locator("#helloName")).to_contain_text("What are you")
+    expect(page.locator("#favBadge")).to_have_text("1")
+
+    def unavailable(route):
+        route.fulfill(status=503, content_type="application/json", body='{"error":"Temporarily unavailable"}')
+
+    page.route("**/api/session", unavailable)
+    page.reload()
+    expect(page.locator("#app")).to_be_hidden()
+    expect(page.locator("#startup")).to_contain_text("Unable to reach your account")
+    page.unroute("**/api/session", unavailable)
+    page.get_by_role("button", name="Retry account connection").click()
+    expect(page.locator("#app")).to_be_visible()
+    page.route("**/api/session", unavailable)
+    page.reload()
+    page.get_by_role("button", name="Continue as guest", exact=True).click()
+    expect(page.locator("#helloName")).to_contain_text("What are you")
+    page.unroute("**/api/session", unavailable)
     page.route("**/api/session", lambda r: r.fulfill(status=404, body="static host"))
     page.reload()
     expect(page.locator("[data-mood=joy]")).to_be_visible()
@@ -131,8 +175,32 @@ def run(base, browser):
     page.reload()
     nav("dashboard")
     expect(page.get_by_role("button", name="Import earlier listening history")).to_have_count(0)
+    # A full store must preserve both the persisted copy and the new in-tab edits.
+    stored = page.evaluate("localStorage.getItem('nextune.guest.v2')")
+    page.evaluate("""() => {
+      const originalSetItem = Storage.prototype.setItem;
+      Storage.prototype.setItem = function(key, value) {
+        if (key === 'nextune.guest.v2') throw new DOMException('Storage full', 'QuotaExceededError');
+        return originalSetItem.call(this, key, value);
+      };
+    }""")
+    nav("home")
+    page.locator("[data-mood=calm]").click()
+    page.locator("#songGrid .song-fav-btn").first.click()
+    expect(page.locator("#favBadge")).to_have_text("2")
+    expect(page.locator("#pdEmail")).to_have_text("Temporary library · this tab only")
+    assert page.evaluate("localStorage.getItem('nextune.guest.v2')") == stored
+    page.reload()
+    expect(page.locator("#favBadge")).to_have_text("1")
+    page.evaluate("localStorage.setItem('nextune.guest.v2', '{')")
+    page.reload()
+    expect(page.locator("#pdEmail")).to_have_text("Temporary library · this tab only")
+    page.locator("[data-mood=joy]").click()
+    page.locator("#songGrid .song-fav-btn").first.click()
+    expect(page.locator("#favBadge")).to_have_text("1")
+    assert page.evaluate("localStorage.getItem('nextune.guest.v2')") == "{"
     assert not errors, errors
-    page.close()
+    context.close()
 
 
 if __name__ == "__main__":

@@ -692,6 +692,7 @@
           <div class="card">
             <h3 class="card-title">Registered Users</h3>
             <div id="adminUserList" class="admin-list mt-12"></div>
+            <button id="moreUsers" class="btn btn-outline mt-12" hidden>Load older users</button>
           </div>
         </div>
 
@@ -702,6 +703,7 @@
             <div class="card mt-20">
               <h3 class="card-title">Feedback inbox</h3>
               <div id="adminInbox"></div>
+              <button id="moreMessages" class="btn btn-outline mt-12" hidden>Load older feedback</button>
               <h3 class="card-title mt-20">Manage Playlists</h3>
               <p class="card-text">Playlists are dynamically generated from Jamendo API
                  based on mood tags. Use the Jamendo dashboard to adjust content
@@ -736,6 +738,7 @@
           <div id="draftList" class="vpb-song-list" role="list"></div>
           <div class="vpb-actions-bar">
             <button class="vpb-act-btn" id="saveMix">Save playlist</button>
+            <button class="vpb-act-btn" id="copyMix" hidden>Save as a copy</button>
             <button class="vpb-act-btn" id="shuffleMix">Shuffle</button>
             <button class="vpb-act-btn" id="clearMix">Clear</button>
           </div>

@@ -12,7 +12,7 @@ cd EMOTION_BASED_MUSIC_WEBSITE
 npm start
 ```
 
-Open [localhost:8000](http://localhost:8000). The server uses Node's built-in SQLite, HTTP and cryptography modules. There are no npm packages to install. From the profile button, choose **Sign in / Create account**. Signed-in libraries are stored in SQLite. Guest favourites, recent activity, mood sessions and playlists stay in the current browser.
+Open [localhost:8000](http://localhost:8000). The server uses Node's built-in SQLite, HTTP and cryptography modules. There are no npm packages to install. From the profile button, choose **Sign in / Create account**. Signed-in libraries are stored in SQLite. Guest favourites, recent activity, mood sessions and playlists stay in the current browser. If guest storage is full, blocked or unreadable, the profile shows a temporary library for the current tab. Earlier stored data stays on the device.
 
 To run just the guest player on a static site, upload **index.html**, **style.css**, **app.js**, **catalog.js** and **core.js** to the same directory. Serve those files over HTTPS, or HTTP on localhost. The guest player includes discovery, streaming, saved mixes and analytics. Accounts, shared custom tracks and the feedback inbox require the Node server. Keep the SQLite database outside any static web root.
 
@@ -20,7 +20,7 @@ To run just the guest player on a static site, upload **index.html**, **style.cs
 
 - Choose a mood, browse a preset or search by track or artist. The genre filter and pagination apply to the current feed. Switching feeds leaves the playing queue intact.
 - Use the heart next to any track to save it before playing. Favourites retain the track details across reloads. Recently Played records a track when audio starts.
-- In **Playlist Builder**, select 5–30 tracks, a lyrics language and an energy level. Availability depends on the catalogue. Preview, reorder by shuffling, remove tracks, rename the mix and save it. A library holds ten mixes, 500 favourites, the last 30 distinct tracks played and 2,000 mood selections.
+- In **Playlist Builder**, select 5–30 tracks, a lyrics language and an energy level. Availability depends on the catalogue. Preview, reorder by shuffling, remove tracks, rename the mix and save it. Opening a mix in two tabs or on two devices is supported. If one copy changes or is deleted, saving the older draft offers **Save as a copy** and preserves the latest saved version. A library holds ten mixes, 500 favourites, the last 30 distinct tracks played and 2,000 mood selections.
 - The analytics chart covers the past seven days. Dashboard mood counts cover retained selections.
 - The player supports keyboard controls and a seek slider on mobile. With focus outside an interactive control, use Space to pause or resume, left/right arrows to change tracks and M to mute. Escape dismisses open navigation, search or account panels. Ambient animations respect reduced-motion preferences.
 
@@ -36,7 +36,7 @@ To run just the guest player on a static site, upload **index.html**, **style.cs
 
 For a public instance, put the Node server behind an HTTPS reverse proxy that preserves the public Host header. Back up the database using SQLite's online backup facility or take a filesystem snapshot with the service stopped. Keep the database and its WAL files together. Configure your own public Jamendo client ID and review Jamendo's terms for your intended use. On static hosting the demo ID is in `catalog.js`.
 
-**Administrator setup.** Register an ordinary account, verify who controls it, then run this command on the server with the same `NEXTUNE_DB` setting. Reload the profile menu to open **Admin Panel**.
+**Administrator setup.** Register an ordinary account, verify who controls it, then run this command on the server with the same `NEXTUNE_DB` setting. After a role change, sign in again to open **Admin Panel**.
 
 ```sh
 node server.js grant-admin operator@example.org
@@ -44,7 +44,9 @@ node server.js grant-admin operator@example.org
 
 Admins can manage HTTPS custom audio and artwork, view registered users and read submitted feedback in the Site tab. Contact submissions are delivered to this inbox. The app sends no email. Account registration uses email as a login name. Email verification, password recovery and Google OAuth are outside this release.
 
-Sessions are revocable and expire after seven days. Passwords use salted scrypt. Rate limits are applied to the direct network peer. If the app sits behind a proxy, configure per-client limits at the edge and account for the shared upstream limit of 30 authentication attempts per ten minutes.
+Use `node server.js revoke-admin operator@example.org` to remove the role. A role change invalidates every session for that account in the same database transaction. Repeating a command for the existing role leaves active sessions intact. The admin Users tab and feedback inbox load 50 records at a time, newest first.
+
+Sessions expire after seven days. Returning tabs check their account identity. If startup cannot reach the account service, the player offers a retry or an explicit choice to use the local guest library. Static hosts that return a missing API endpoint open directly in guest mode. Passwords use salted scrypt. Rate limits are applied to the direct network peer. If the app sits behind a proxy, configure per-client limits at the edge and account for the shared upstream limit of 30 authentication attempts per ten minutes.
 
 ## Upgrading an existing browser
 

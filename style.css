@@ -2421,3 +2421,5 @@ button:disabled { cursor: default; opacity: .55; }
   .preset-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
   .preset-card { padding: 12px 14px; }
 }
+
+#startup { position: relative; z-index: 10; }
