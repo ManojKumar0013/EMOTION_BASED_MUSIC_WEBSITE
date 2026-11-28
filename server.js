@@ -1,4 +1,5 @@
 import { migrate, configuredMailer, fail, emailPattern, digest, transaction, clientAddress, rateLimit, accountServices } from './services.js';
+import { writeLibrary } from './library-sync.js';
 import http from 'node:http';
 import { DEFAULT_CLIENT_ID } from './catalog.js';
 import { DatabaseSync } from 'node:sqlite';
@@ -111,14 +112,24 @@ export async function createServer({ database = process.env.NEXTUNE_DB || resolv
       const token = (req.headers.cookie || '').split(';').map(v => v.trim()).find(v => v.startsWith(cookieName + '='))?.slice(cookieName.length + 1) || '';
       const key = digest(token);
       const user = db.prepare('SELECT users.id, email, name, langs, admin, verified, version, expires FROM users JOIN sessions ON users.id=sessions.user_id WHERE token=? AND expires>?').get(key, Date.now());
-      const songs = () => db.prepare('SELECT data FROM songs ORDER BY rowid DESC').all().map(s => JSON.parse(s.data));
+      const compact = req.headers['x-nextune-format'] === 'compact';
+      function songPage(mood = '') {
+        const before = Number(url.searchParams.get('before') ?? Number.MAX_SAFE_INTEGER);
+        if (!Number.isSafeInteger(before) || before < 1 || (mood && !hasMood(mood))) throw fail(400,'Invalid catalogue page.');
+        const filter = mood ? " AND json_extract(data,'$.mood')=?" : '';
+        const rows = db.prepare('SELECT rowid AS cursor,data,revision FROM songs WHERE rowid<?'+filter+' ORDER BY rowid DESC LIMIT 51').all(...(mood ? [before,mood] : [before]));
+        const page = rows.slice(0,50);
+        return {items:page.map(row => ({...JSON.parse(row.data),revision:row.revision})),next:rows.length>50 ? page.at(-1).cursor : null};
+      }
       if (req.headers['x-nextune-user'] && req.headers['x-nextune-user'] !== String(user?.id)) {
         throw Object.assign(fail(409, 'Account changed. Reload this tab.'), { code: 'session_changed' });
       }
       if (route === 'GET /api/identity') return send({ id: user?.id ?? null, admin: !!user?.admin, mailEnabled: !!mailer, verified: !!user?.verified });
+      if (route === 'GET /api/songs') return send(songPage(url.searchParams.get('mood') || ''));
       if (route === 'GET /api/session') {
+        if (compact) return send({ user:user ? profile(user) : null, compact:true, expiresInMs:user ? user.expires-Date.now() : null, clientId });
         const library = user ? JSON.parse(db.prepare('SELECT library FROM users WHERE id=?').get(user.id).library) : null;
-        return send({ user: user ? profile(user) : null, library, expiresInMs: user ? Math.max(0, user.expires - Date.now()) : null, songs: songs(), clientId });
+        return send({ user: user ? profile(user) : null, library, expiresInMs: user ? Math.max(0, user.expires - Date.now()) : null, songs: songPage().items, clientId });
       }
       const ip = clientAddress(req,trusted);
       if (route === 'POST /api/signup' || route === 'POST /api/login') {
@@ -190,27 +201,25 @@ export async function createServer({ database = process.env.NEXTUNE_DB || resolv
         res.setHeader('Set-Cookie',cookie('',0));
         return send({ok:true});
       }
+      if (route === 'GET /api/library') {
+        const record = db.prepare('SELECT library,version FROM users WHERE id=?').get(user.id);
+        return send({library:JSON.parse(record.library),version:record.version});
+      }
       if (route === 'POST /api/library') {
         if (body.userId !== user.id) throw fail(409, 'Account changed. Reload this tab.');
-        db.exec('BEGIN IMMEDIATE');
-        try {
-          const state = JSON.parse(db.prepare('SELECT library FROM users WHERE id=?').get(user.id).library);
-          try { change(state, body); }
-          catch (e) { throw Object.assign(fail(e.code === 'playlist_conflict' ? 409 : 400, e.message), { code: e.code }); }
-          db.prepare('UPDATE users SET library=? WHERE id=?').run(JSON.stringify(state), user.id);
-          db.exec('COMMIT');
-          return send(state);
-        } catch (e) { db.exec('ROLLBACK'); throw e; }
+        return send(writeLibrary(db,user.id,body,compact));
       }
       if (!path.startsWith('/api/admin/')) throw fail(404, 'Unknown endpoint.');
       if (!user.admin) throw fail(403, 'Administrator access required.');
       if (route === 'GET /api/admin/overview') {
         const users = adminPage('users');
         const messages = adminPage('messages');
-        return send({ songs: songs(), users: users.items, messages: messages.items,
-          next: { users: users.next, messages: messages.next },
-          totals: db.prepare('SELECT (SELECT count(*) FROM users) AS users, (SELECT count(*) FROM messages) AS messages').get() });
+        const page = songPage();
+        return send({ songs: page.items, users: users.items, messages: messages.items,
+          next: { songs:page.next, users: users.next, messages: messages.next },
+          totals: db.prepare('SELECT (SELECT count(*) FROM songs) AS songs, (SELECT count(*) FROM users) AS users, (SELECT count(*) FROM messages) AS messages').get() });
       }
+      if (route === 'GET /api/admin/songs') return send(songPage());
       if (route === 'GET /api/admin/users' || route === 'GET /api/admin/messages') {
         const cursor = Number(url.searchParams.get('before'));
         if (!Number.isSafeInteger(cursor) || cursor <= 0) throw fail(400, 'Invalid page cursor.');
@@ -221,12 +230,16 @@ export async function createServer({ database = process.env.NEXTUNE_DB || resolv
         if (body.id && !db.prepare('SELECT id FROM songs WHERE id=?').get(id)) throw fail(404, 'Track no longer exists.');
         const song = track({ ...body, id, name: field(body,'name',200), artist: field(body,'artist',200) });
         if (!song || !hasMood(body.mood) || (body.image && !httpsUrl(body.image))) throw fail(400, 'Choose a mood and valid HTTPS media URLs.');
-        db.prepare('INSERT INTO songs(id,data) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, revision=songs.revision+1').run(id, JSON.stringify(song));
-        return send({ songs: songs() });
+        if (body.id) {
+          if (!Number.isSafeInteger(body.expectedRevision)) throw fail(409,'Reload the catalogue before editing this track.');
+          if (!db.prepare('UPDATE songs SET data=?,revision=revision+1 WHERE id=? AND revision=?').run(JSON.stringify(song),id,body.expectedRevision).changes) throw fail(409,'Track changed. Reload the catalogue.');
+        } else db.prepare('INSERT INTO songs(id,data) VALUES(?,?)').run(id,JSON.stringify(song));
+        return send(compact ? {ok:true} : {songs:songPage().items});
       }
       if (route === 'POST /api/admin/delete') {
-        db.prepare('DELETE FROM songs WHERE id=?').run(field(body,'id',100));
-        return send({ songs: songs() });
+        const id = field(body,'id',100);
+        if (!Number.isSafeInteger(body.expectedRevision) || !db.prepare('DELETE FROM songs WHERE id=? AND revision=?').run(id,body.expectedRevision).changes) throw fail(409,'Track changed. Reload the catalogue.');
+        return send(compact ? {ok:true} : {songs:songPage().items});
       }
       throw fail(404, 'Unknown endpoint.');
     } catch (e) {

@@ -65,10 +65,10 @@ test('operator-managed roles, inbox, custom tracks, and private server files',as
   const added = await (await req('/api/admin/song',song,cookie)).json();
   assert.equal(added.songs.length,1);
   const id = added.songs[0].id;
-  assert.equal((await req('/api/admin/song',{...song,id,name:'Edited'},cookie)).status,200);
+  assert.equal((await req('/api/admin/song',{...song,id,expectedRevision:0,name:'Edited'},cookie)).status,200);
   assert.equal((await (await req('/api/session')).json()).songs[0].name,'Edited');
   assert.equal((await req('/api/admin/song',{...song,audio:'localfile'},cookie)).status,400);
-  await req('/api/admin/delete',{id},cookie);
+  await req('/api/admin/delete',{id,expectedRevision:1},cookie);
   assert.equal((await (await req('/api/session')).json()).songs.length,0);
   // Exercise page boundaries on an existing database without sending repeated contact submissions.
   const seed = new DatabaseSync(database);

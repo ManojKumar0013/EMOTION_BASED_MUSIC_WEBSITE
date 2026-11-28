@@ -1,5 +1,5 @@
 export async function requestApi(path, body, expectedUserId) {
-  const headers = {};
+  const headers = { 'X-Nextune-Format':'compact' };
   if (expectedUserId != null) headers['X-Nextune-User'] = String(expectedUserId);
   const options = { cache: 'no-store', headers, signal: AbortSignal.timeout(body === undefined ? 8000 : 12000) };
   if (body !== undefined) {
