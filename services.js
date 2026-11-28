@@ -47,18 +47,19 @@ export function clientAddress(req,trusted) {
   const supplied = req.headers['x-real-ip'];
   return trusted.has(peer) && typeof supplied === 'string' && isIP(supplied) ? supplied : peer;
 }
-export function rateLimit(db,key,cap,now = Date.now()) {
+export async function rateLimit(db,key,cap,now = Date.now()) {
   const hashed = digest(key);
-  transaction(db,() => {
-    const row = db.prepare('SELECT count,expires FROM rate_limits WHERE key=?').get(hashed);
+  await db.tx(async db => {
+    if (db.postgres) await db.run('LOCK TABLE rate_limits IN SHARE ROW EXCLUSIVE MODE');
+    const row = await db.one('SELECT count,expires FROM rate_limits WHERE key=?',hashed);
     let wait = 0;
     if (row && row.expires > now) {
       if (row.count >= cap) wait = row.expires-now;
-      else db.prepare('UPDATE rate_limits SET count=count+1 WHERE key=?').run(hashed);
+      else await db.run('UPDATE rate_limits SET count=count+1 WHERE key=?',hashed);
     } else {
-      db.prepare('DELETE FROM rate_limits WHERE expires<=?').run(now);
-      if (db.prepare('SELECT COUNT(*) AS n FROM rate_limits').get().n >= 10000) wait=60000;
-      else db.prepare('INSERT INTO rate_limits VALUES(?,1,?)').run(hashed,now+600000);
+      await db.run('DELETE FROM rate_limits WHERE expires<=?',now);
+      if ((await db.one('SELECT COUNT(*) AS n FROM rate_limits')).n >= 10000) wait=60000;
+      else await db.run('INSERT INTO rate_limits VALUES(?,1,?)',hashed,now+600000);
     }
     if (wait) throw Object.assign(fail(429,'Too many attempts.'),{retryAfter:Math.ceil(wait/1000)});
   });
@@ -66,54 +67,55 @@ export function rateLimit(db,key,cap,now = Date.now()) {
 
 export function accountServices(db, mailer, passwordHash) {
   let pending = 0;
-  function issue(account,purpose) {
+  async function issue(account,purpose) {
     if (!mailer) throw fail(503,'Email delivery is unavailable.');
     if (pending >= 32) throw fail(503,'Email delivery is busy.');
     if (!account || !emailPattern.test(account.email) || (purpose === 'reset' && !account.verified) || (purpose === 'verify' && account.verified)) return;
     const secret = randomBytes(32).toString('hex');
     const hash = digest(secret);
-    db.prepare('INSERT OR REPLACE INTO mail_tokens VALUES(?,?,?,?)').run(hash,account.id,purpose,Date.now()+1200000);
+    await db.run('INSERT INTO mail_tokens(token,user_id,purpose,expires) VALUES(?,?,?,?) ON CONFLICT(user_id,purpose) DO UPDATE SET token=excluded.token,expires=excluded.expires',hash,account.id,purpose,Date.now()+1200000);
     const link = new URL('manage.html',mailer.origin);
     link.hash = new URLSearchParams({purpose,token:secret});
     pending++;
-    Promise.resolve().then(() => mailer.deliver({email:account.email,purpose,link:link.href})).catch(() => {
-      db.prepare('DELETE FROM mail_tokens WHERE token=?').run(hash);
+    Promise.resolve().then(() => mailer.deliver({email:account.email,purpose,link:link.href})).catch(async () => {
+      await db.run('DELETE FROM mail_tokens WHERE token=?',hash).catch(() => {});
       console.warn('NexTune mail handoff failed; request a fresh link.');
     }).finally(() => pending--);
   }
-  function lookup(token,purpose) {
+  async function lookup(db,token,purpose,lock = '') {
     if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) throw fail(400,'Invalid or expired link.');
-    const row = db.prepare('SELECT user_id FROM mail_tokens WHERE token=? AND purpose=? AND expires>?').get(digest(token),purpose,Date.now());
+    const row = await db.one('SELECT user_id FROM mail_tokens WHERE token=? AND purpose=? AND expires>?'+lock,digest(token),purpose,Date.now());
     if (!row) throw fail(400,'Invalid or expired link.');
     return row.user_id;
   }
-  function verify(token,user) {
-    transaction(db,() => {
-      if (lookup(token,'verify') !== user.id) throw fail(403,'Sign in to the account that requested verification.');
-      db.prepare('UPDATE users SET verified=1 WHERE id=?').run(user.id);
-      db.prepare('DELETE FROM mail_tokens WHERE token=?').run(digest(token));
+  async function verify(token,user) {
+    await db.tx(async db => {
+      if (await lookup(db,token,'verify',db.lock) !== user.id) throw fail(403,'Sign in to the account that requested verification.');
+      await db.run('UPDATE users SET verified=1 WHERE id=?',user.id);
+      await db.run('DELETE FROM mail_tokens WHERE token=?',digest(token));
     });
   }
   async function reset(token,password) {
-    lookup(token,'reset');
+    await lookup(db,token,'reset');
     if (typeof password !== 'string' || password.length < 12 || password.length > 256) throw fail(400,'Use a password of 12 to 256 characters.');
     const salt = randomBytes(16).toString('hex');
     const hash = (await passwordHash(password,salt)).toString('hex');
-    transaction(db,() => {
-      const id=lookup(token,'reset');
-      db.prepare('UPDATE users SET hash=?,salt=? WHERE id=?').run(hash,salt,id);
-      db.prepare('DELETE FROM sessions WHERE user_id=?').run(id);
-      db.prepare('DELETE FROM mail_tokens WHERE user_id=?').run(id);
+    await db.tx(async db => {
+      const id = await lookup(db,token,'reset',db.lock);
+      await db.run('UPDATE users SET hash=?,salt=? WHERE id=?',hash,salt,id);
+      await db.run('DELETE FROM sessions WHERE user_id=?',id);
+      await db.run('DELETE FROM mail_tokens WHERE user_id=?',id);
     });
   }
   async function remove(user,key,body) {
     if (body.confirmation !== 'DELETE' || typeof body.password !== 'string' || body.password.length > 256) throw fail(400,'Confirm deletion and enter your current password.');
-    const record = db.prepare('SELECT salt,hash FROM users WHERE id=?').get(user.id);
+    const record = await db.one('SELECT salt,hash FROM users WHERE id=?',user.id);
+    if (!record) throw fail(401,'Sign in again.');
     if (!timingSafeEqual(await passwordHash(body.password,record.salt),Buffer.from(record.hash,'hex'))) throw fail(400,'Password confirmation failed.');
-    transaction(db,() => {
-      if (!db.prepare('SELECT 1 FROM sessions JOIN users ON user_id=id WHERE token=? AND user_id=? AND expires>? AND hash=?').get(key,user.id,Date.now(),record.hash)) throw fail(401,'Sign in again.');
-      db.prepare('DELETE FROM sessions WHERE user_id=?').run(user.id);
-      db.prepare('DELETE FROM users WHERE id=?').run(user.id);
+    await db.tx(async db => {
+      if (!await db.one('SELECT 1 FROM sessions JOIN users ON user_id=id WHERE token=? AND user_id=? AND expires>? AND hash=?'+(db.postgres ? ' FOR UPDATE OF users' : ''),key,user.id,Date.now(),record.hash)) throw fail(401,'Sign in again.');
+      await db.run('DELETE FROM sessions WHERE user_id=?',user.id);
+      await db.run('DELETE FROM users WHERE id=?',user.id);
     });
   }
   return {issue,verify,reset,remove};

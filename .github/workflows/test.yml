@@ -64,3 +64,25 @@ jobs:
           console.log('Catalogue returned a playable record. Stream HEAD HTTP',response.status);
           if (!response.ok) process.exitCode = 1;
           JS
+
+  postgres-accounts:
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: nextune
+          POSTGRES_PASSWORD: local-fixture
+          POSTGRES_DB: nextune_test
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run build
+      - run: node --test tests/postgres.test.js
+        env:
+          NEXTUNE_TEST_POSTGRES: postgres://nextune:local-fixture@localhost:5432/nextune_test

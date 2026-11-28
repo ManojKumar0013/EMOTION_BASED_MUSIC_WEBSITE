@@ -8,13 +8,21 @@
   <title>Sign up · NexTune</title>
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=Nunito:wght@300;400;500;600;700;800;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet"/>
   <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="account-panel.css" />
 </head>
-<body class="account-page">
+<body class="account-page account-studio">
   <main class="account-shell">
-    <a class="account-brand" href="./">♫ NexTune</a>
+    <a class="account-brand" href="./"><span class="brand-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>NexTune</a>
+    <div class="account-deck" data-mode="signup">
+      <aside class="record-panel" aria-labelledby="switchHeading">
+        <div class="record-art" aria-hidden="true"><div class="record-disc"><span></span></div></div>
+        <div class="switch-copy"><h2 id="switchHeading">Already have an account?</h2>
+          <a class="switch-mode" data-switch href="login.html">Log in<span class="switch-chevron" aria-hidden="true"></span></a>
+        </div>
+      </aside>
     <section class="auth-card" aria-labelledby="accountHeading">
-      <h1 id="accountHeading">Create your account</h1>
-      <p class="account-intro">Save your favourites and carry your playlists between devices.</p>
+      <h1 id="accountHeading" tabindex="-1">Create your account</h1>
+      <p class="account-intro">Take your music library to any device.</p>
       <noscript>Enable JavaScript to use your NexTune account.</noscript>
       <p id="availability" role="status">Connecting to NexTune…</p>
       <button type="button" class="btn btn-outline" id="retry" hidden>Retry connection</button>
@@ -36,8 +44,9 @@
             </div>
             <small id="passwordHint">Use at least 12 characters.</small>
           </div>
+          <details class="preferences"><summary>Preferred music languages <small>(optional)</small></summary>
           <fieldset class="language-options">
-            <legend>Preferred music languages <span>(optional)</span></legend>
+            <legend class="sr-only">Preferred music languages</legend>
             <div class="lang-grid">
               <label><input type="checkbox" name="langs" value="English"> English</label>
               <label><input type="checkbox" name="langs" value="Hindi" checked> Hindi</label>
@@ -49,12 +58,13 @@
               <label><input type="checkbox" name="langs" value="Spanish"> Spanish</label>
             </div>
           </fieldset>
+          </details>
           <button class="btn btn-accent btn-full mt-12" type="submit">Create account</button>
         </fieldset>
         <p id="formError" class="msg err" role="alert" hidden></p>
       </form>
-      <p class="account-switch">Already have an account? <a href="login.html">Log in</a></p>
     </section>
+    </div>
     <a class="guest-return" href="./">Continue listening as a guest</a>
   </main>
   <script type="module" src="account.js"></script>

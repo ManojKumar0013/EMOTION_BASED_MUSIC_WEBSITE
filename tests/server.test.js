@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { backupDatabase } from '../backup.js';
+import { sqliteStore } from '../storage.js';
 import { clientAddress, rateLimit, configuredMailer, digest } from '../services.js';
 import { DatabaseSync } from 'node:sqlite';
 import { createServer } from '../server.js';
@@ -260,7 +261,8 @@ test('trusted peer selection, retry timing, DB permissions and consistent online
   const signup = await req('/api/signup',details);
   const cookie = getCookie(signup);
   const target = 'auth-account:'+details.email+':192.0.2.5';
-  for (let i=0;i<24;i++) rateLimit(db,target,24);
+  const store = sqliteStore(db);
+  for (let i=0;i<24;i++) await rateLimit(store,target,24);
   const headers = {'x-real-ip':'192.0.2.5'};
   const limited = await req('/api/login',details,undefined,headers);
   assert.equal(limited.status,429);

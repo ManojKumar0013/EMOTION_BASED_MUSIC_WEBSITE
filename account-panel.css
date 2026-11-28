@@ -1,0 +1,83 @@
+.account-studio { color-scheme: light; }
+.account-studio .account-shell {
+  --ink: #201e32; --muted: #58546e; --accent: #5434a5;
+  padding: clamp(16px, 4vw, 54px); gap: 22px;
+  background: radial-gradient(ellipse at 14% 14%, #ece7ff, transparent 56%),
+              radial-gradient(ellipse at 88% 75%, #ddd6fa, transparent 60%), #f3f0f8;
+  color: var(--ink);
+}
+.account-studio .account-brand {
+  display: inline-flex; align-items: center; gap: 9px; color: #2e2347;
+  font: 900 25px/1.1 var(--font-body, sans-serif); letter-spacing: -1.3px;
+}
+.brand-bars { height: 24px; display: inline-flex; align-items: center; gap: 3px; }
+.brand-bars i { display: block; width: 4px; height: 11px; border-radius: 5px; background: #6746b1; }
+.brand-bars i:nth-child(2) { height: 23px; } .brand-bars i:nth-child(3) { height: 17px; }
+.account-deck {
+  position: relative; isolation: isolate; display: grid; grid-template-columns: 1fr 1fr;
+  width: min(100%, 940px); min-height: 550px; overflow: hidden;
+  border-radius: 32px; background: #fffdfd; box-shadow: 0 32px 85px -35px #44305b66;
+}
+.record-panel {
+  position: absolute; inset: 0 auto 0 0; width: 50%; overflow: hidden; text-align: center;
+  display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 24px;
+  background: linear-gradient(145deg,#433466,#635098 62%,#7c65ac);
+  color: #fff; border-radius: 0 120px 120px 0;
+  transition: transform .56s cubic-bezier(.65,0,.2,1), border-radius .56s;
+}
+.account-deck[data-mode=signup] .record-panel { transform: translateX(100%); border-radius: 120px 0 0 120px; }
+.record-art { position: relative; width: min(62%,250px); aspect-ratio: 1; }
+.record-disc {
+  width: 100%; height: 100%; border-radius: 50%; display:grid; place-items:center;
+  background: radial-gradient(circle,#191522 0 1.6%,transparent 1.8%),
+    conic-gradient(from -35deg,transparent 5%,#b8adc95c 16%,transparent 29%,transparent 53%,#918b9f61 66%,transparent 79%),
+    repeating-radial-gradient(circle,#17151e 0 2px,#332d3a 2.5px 3.4px,#1a1721 4.5px);
+  border: 2px solid #292532; box-shadow: 4px 15px 32px #21153580;
+}
+.record-disc span {
+  width: 35%; height: 35%; border-radius: 50%;
+  background: radial-gradient(circle,#1e1927 0 6%,#c3afd9 7% 9%,transparent 10%),linear-gradient(155deg,#e6d6ff 0 49%,#c9b2e9 50% 100%);
+}
+.switch-copy { max-width: 90%; }
+.switch-copy h2 { color: #fff; font: 700 clamp(19px,2.3vw,30px)/1.22 var(--font-head,serif); margin:0 0 14px; }
+.switch-mode { display: inline-flex; align-items:center; gap:12px; padding:9px 19px; min-height:42px; color:#fff; border:1px solid #e4d8fb; border-radius:99px; text-decoration:none; font-weight:800; }
+.switch-chevron { width:7px; height:7px; border:solid currentColor; border-width:1.5px 1.5px 0 0; transform:rotate(45deg); }
+.switch-mode:hover { background:#ffffff17; }
+.account-studio .auth-card {
+  grid-column: 2; grid-row: 1; align-self:center; max-width:none; width:100%; min-width:0;
+  padding: 38px clamp(22px,4vw,54px); color:var(--ink);
+  background:transparent; border:0; box-shadow:none; backdrop-filter:none; animation:none;
+}
+.account-deck[data-mode=signup] .auth-card { grid-column:1; }
+.account-studio .auth-card h1 { color:var(--ink); font-size:clamp(29px,3.5vw,44px); letter-spacing:-1.6px; line-height:1.12; }
+.account-studio .account-intro { color:var(--muted); margin:8px 0 22px; }
+.account-studio .field { margin-bottom:13px; }
+.account-studio .field label { display:block; color:var(--ink); font-size:14px; font-weight:800; }
+.account-studio .field input {
+  width:100%; background:#f3f0f7; color:var(--ink); border:1px solid #d7d0e2; border-radius:10px; min-height:45px;
+}
+.account-studio .field input:focus { border-color:#7251ad; outline:2px solid #cbb5ef; }
+.account-studio .pass-toggle, .account-studio .account-switch a { color:var(--accent); }
+.preferences .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+.account-studio .preferences { margin:6px 0 10px; }
+.preferences summary { cursor:pointer; font-size:14px; }
+.account-studio .lang-grid label, .account-studio small { color:var(--muted); }
+.account-studio .btn-accent { width:100%; min-height:45px; border:0; border-radius:10px; background:var(--accent); color:white; }
+.account-studio #retry { color:var(--accent); border-color:var(--accent); }
+.account-studio #formError:not([hidden]) { color:#822641; background:#fff0f1; }
+.account-studio .guest-return { color:#514268; font-weight:700; }
+.account-studio :focus-visible { outline:3px solid #7e56cb; outline-offset:3px; }
+.record-panel :focus-visible { outline-color:#fff; }
+.account-deck.switching .auth-card { animation:reveal-form .48s ease both; }
+@keyframes reveal-form { 0%,35% { opacity:0; transform:translateY(7px); } 100% { opacity:1; transform:none; } }
+@media(max-width:680px) {
+  .account-studio .account-shell { gap:15px; padding:18px 12px 22px; }
+  .account-deck { display:flex; flex-direction:column; width:min(100%,460px); min-height:0; border-radius:24px; }
+  .account-deck .record-panel, .account-deck[data-mode=signup] .record-panel { position:relative; inset:auto; transition:none; flex-direction:row; width:100%; gap:16px; padding:18px; border-radius:0 0 38px 0; transform:none; }
+  .record-art { flex:0 0 72px; width:72px; } .switch-copy { text-align:left; }
+  .switch-copy h2 { margin:0 0 6px; } .switch-mode { min-height:36px; padding:4px 15px; }
+  .account-studio .auth-card { padding:25px 22px; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .record-panel { transition:none; } .account-deck.switching .auth-card { animation:none; }
+}

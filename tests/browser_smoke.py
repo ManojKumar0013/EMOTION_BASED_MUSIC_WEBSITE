@@ -412,7 +412,7 @@ def static_project_pages(browser):
     with tempfile.TemporaryDirectory() as tmp:
         site = Path(tmp) / "nextune"
         site.mkdir()
-        for asset in ("index.html", "login.html", "signup.html", "style.css", "api.js", "account.js",
+        for asset in ("index.html", "login.html", "signup.html", "style.css", "account-panel.css", "api.js", "account.js",
                       "app.js", "core.js", "catalog.js", "manage.html", "manage.js"):
             (site / asset).write_bytes((ROOT / asset).read_bytes())
         handler = partial(QuietStatic, directory=tmp)

@@ -12,9 +12,27 @@ cd EMOTION_BASED_MUSIC_WEBSITE
 npm start
 ```
 
-Open [localhost:8000](http://localhost:8000). The server uses Node's built-in SQLite, HTTP and cryptography modules. There are no npm packages to install. Guests can choose **Log in** or **Sign up** on the home page. The dedicated pages are [login.html](http://localhost:8000/login.html) and [signup.html](http://localhost:8000/signup.html). Signed-in visitors who open either page return to the player. Signed-in libraries are stored in SQLite. Guest favourites, recent activity, mood sessions and playlists stay in the current browser. If guest storage is full, blocked or unreadable, the profile shows a temporary library for the current tab. Earlier stored data stays on the device.
+Open [localhost:8000](http://localhost:8000). The local edition uses Node's built-in SQLite, HTTP and cryptography modules. PostgreSQL deployments use the pg driver installed by npm ci. Guests can choose **Log in** or **Sign up** on the home page. The dedicated pages are [login.html](http://localhost:8000/login.html) and [signup.html](http://localhost:8000/signup.html). Signed-in visitors who open either page return to the player. Signed-in libraries use the same database as the account. Guest favourites, recent activity, mood sessions and playlists stay in the current browser. If guest storage is full, blocked or unreadable, the profile shows a temporary library for the current tab. Earlier stored data stays on the device.
 
-To run just the guest player on a static site, upload **index.html**, **login.html**, **signup.html**, **manage.html**, **manage.js**, **style.css**, **app.js**, **account.js**, **api.js**, **catalog.js** and **core.js** to the same directory. Serve those files over HTTPS, or HTTP on localhost. The guest player includes discovery, streaming, saved mixes and analytics. Accounts, shared custom tracks and the feedback inbox require the Node server. Keep the SQLite database outside any static web root.
+To run just the guest player on a static site, upload **index.html**, **login.html**, **signup.html**, **manage.html**, **manage.js**, **style.css**, **account-panel.css**, **app.js**, **account.js**, **api.js**, **catalog.js** and **core.js** to the same directory. Serve those files over HTTPS, or HTTP on localhost. The guest player includes discovery, streaming, saved mixes and analytics. Accounts, shared custom tracks and the feedback inbox require the Node server. Keep the SQLite database outside any static web root.
+
+## Deploy accounts on Vercel with Neon
+
+1. Create a Neon PostgreSQL database for NexTune. Run the contents of [deploy/neon.sql](deploy/neon.sql) in the Neon SQL Editor for that database. The schema can be applied again. Existing SQLite installations continue using their own database. A new Neon database starts with empty accounts and libraries.
+2. Import this repository into Vercel, choose the repository root and the **Other** framework preset, and use Node.js 24. Set the server-side environment variable `DATABASE_URL` to the **pooled** connection string from Neon's Connect dialog, including its TLS settings. Use a separate Neon branch or database for preview deployments.
+3. Deploy. The repository config builds public assets into `dist` and sends same-origin `/api/*` requests to one Node function. Open `/signup.html`, create an account, save a favourite, sign out, then return through `/login.html`. Secure session cookies work over the deployment's HTTPS origin.
+
+Vercel hosts both the player and its API in this setup. Render is an alternative for running the long-lived Node server: set `HOST=0.0.0.0`, `NODE_ENV=production` and the same server-side `DATABASE_URL`, install with `npm ci` and start with `npm start`. Use the Render service as the origin for both pages and API.
+
+To run PostgreSQL locally, export the connection string in your shell and run:
+
+```sh
+npm ci
+npm run db:init
+npm start
+```
+
+Signup and login work without email delivery. Verification and password recovery use the optional sendmail relay described below on a long-lived Node host. The Vercel edition runs with mail disabled. For Neon backups use the provider's restore facilities or PostgreSQL backup tools. Keep the connection string in your deployment environment settings.
 
 ## Listening and playlists
 
@@ -46,7 +64,7 @@ Admins can manage HTTPS custom audio and artwork, view registered users and read
 
 Use `node server.js revoke-admin operator@example.org` to remove the role. A role change invalidates every session for that account in the same database transaction. Repeating a command for the existing role leaves active sessions intact. The admin Users tab and feedback inbox load 50 records at a time, newest first.
 
-Sessions expire after seven days. Returning tabs check their account identity. If startup cannot reach the account service, the player offers a retry or an explicit choice to use the local guest library. Static hosts that return a missing API endpoint open directly in guest mode. Passwords use salted scrypt. SQLite persists ten-minute authentication limits across restarts. Each client address has 300 authentication attempts per window, and each normalized email/address pair has 24. Throttled requests include a Retry-After header. The direct peer identifies the client unless its exact address is in NEXTUNE_TRUSTED_PROXIES.
+Sessions expire after seven days. Returning tabs check their account identity. If startup cannot reach the account service, the player offers a retry or an explicit choice to use the local guest library. Static hosts that return a missing API endpoint open directly in guest mode. Passwords use salted scrypt. The database persists ten-minute authentication limits across restarts. Each client address has 300 authentication attempts per window, and each normalized email/address pair has 24. Throttled requests include a Retry-After header. The direct peer identifies the client unless its exact address is in NEXTUNE_TRUSTED_PROXIES.
 
 ### HTTPS and mail delivery
 
@@ -68,7 +86,7 @@ The migration adds email verification and version fields in place. Existing acco
 
 Account export contains the signed-in profile and listening library. Erasing history clears recent tracks, play counts and mood selections. Favourites and playlists are independent. Account deletion requires the current password and the word DELETE. It removes the account, library, sessions, tokens and retry receipts in one transaction. Feedback keeps its submitted name, email, text and timestamp in the separate operator inbox. Anyone can submit feedback with an email address, so the app cannot assign authorship based on that address alone. Guest libraries and older browser imports stay on their originating device. Clear site data locally to erase them.
 
-The player sends a unique request identifier with each account change and retries once after a lost response. SQLite remembers the identifier for 24 hours. Reusing an identifier for different content returns a conflict. After expiry a new request can apply again. With a current library version, success returns a compact acknowledgement. A stale client or replay receives the latest library. The first signed-in visit still reads the bounded account library. The admin catalogue and per-mood custom feeds load up to 50 tracks per page. Concurrent song edits and deletions check the revision shown by the editor.
+The player sends a unique request identifier with each account change and retries once after a lost response. The database remembers the identifier for 24 hours. Reusing an identifier for different content returns a conflict. After expiry a new request can apply again. With a current library version, success returns a compact acknowledgement. A stale client or replay receives the latest library. The first signed-in visit still reads the bounded account library. The admin catalogue and per-mood custom feeds load up to 50 tracks per page. Concurrent song edits and deletions check the revision shown by the editor.
 
 Use Node 24's online SQLite backup API with a fresh destination path in a protected directory.
 
