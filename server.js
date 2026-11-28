@@ -1,0 +1,196 @@
+import http from 'node:http';
+import { DEFAULT_CLIENT_ID } from './catalog.js';
+import { DatabaseSync } from 'node:sqlite';
+import { randomBytes, scrypt, timingSafeEqual, createHash, randomUUID } from 'node:crypto';
+import { promisify } from 'node:util';
+import { readFile, mkdir } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { change, emptyLibrary, hasMood, httpsUrl, track, LANGUAGES } from './core.js';
+
+const root = dirname(fileURLToPath(import.meta.url));
+const derive = promisify(scrypt);
+const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const digest = value => createHash('sha256').update(value).digest('hex');
+const fail = (status, message) => Object.assign(Error(message), { status });
+const types = { html: 'text/html', js: 'text/javascript', css: 'text/css' };
+const assets = new Set(['index.html', 'app.js', 'core.js', 'catalog.js', 'style.css']);
+const sessionAge = 604800;
+const csp = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https:; media-src https:; connect-src 'self' https://api.jamendo.com; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
+function field(body, key, length) {
+  const value = body[key];
+  if (typeof value !== 'string' || !value.trim() || value.length > length) throw fail(400, 'Check the ' + key + ' field.');
+  return value.trim();
+}
+async function readBody(req) {
+  if (req.headers['x-nextune'] !== '1' || !/^application\/json(?:;|$)/i.test(req.headers['content-type'] || '')) throw fail(403, 'Same-origin JSON request required.');
+  if (req.headers.origin) {
+    let host;
+    try { host = new URL(req.headers.origin).host; } catch {}
+    if (host !== req.headers.host) throw fail(403, 'Same-origin request required.');
+  }
+  let size = 0;
+  const chunks = [];
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > 320000) throw fail(413, 'Request too large.');
+    chunks.push(chunk);
+  }
+  try {
+    const obj = JSON.parse(Buffer.concat(chunks).toString());
+    if (obj && typeof obj === 'object' && !Array.isArray(obj)) return obj;
+  } catch {}
+  throw fail(400, 'Invalid JSON object.');
+}
+
+export async function createServer({ database = process.env.NEXTUNE_DB || resolve(root, 'data/nextune.sqlite'),
+  secure = process.env.NODE_ENV === 'production', clientId = process.env.JAMENDO_CLIENT_ID || DEFAULT_CLIENT_ID } = {}) {
+  if (database !== ':memory:') await mkdir(dirname(database), { recursive: true, mode: 0o700 });
+  const db = new DatabaseSync(database);
+  db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
+    CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, email TEXT UNIQUE, name TEXT, salt TEXT, hash TEXT, langs TEXT, admin INTEGER DEFAULT 0, library TEXT);
+    CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user_id INTEGER REFERENCES users(id), expires INTEGER);
+    CREATE TABLE IF NOT EXISTS songs(id TEXT PRIMARY KEY, data TEXT);
+    CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY, name TEXT, email TEXT, message TEXT, created INTEGER);`);
+  const limits = new Map();
+  function limit(key, cap) {
+    const now = Date.now();
+    const bucket = limits.get(key);
+    if (bucket && bucket.until > now && bucket.count >= cap) throw fail(429, 'Too many attempts. Please try again later.');
+    if (bucket && bucket.until > now) bucket.count++;
+    else limits.set(key, { count: 1, until: now + 600000 });
+  }
+  const sweep = setInterval(() => {
+    for (const [key, bucket] of limits) if (bucket.until <= Date.now()) limits.delete(key);
+    db.prepare('DELETE FROM sessions WHERE expires <= ?').run(Date.now());
+  }, 600000).unref();
+  const profile = u => ({ id: u.id, email: u.email, name: u.name, langs: JSON.parse(u.langs), isAdmin: !!u.admin });
+  const dummySalt = randomBytes(16).toString('hex');
+  let hashing = 0;
+  async function passwordHash(password, salt) {
+    if (hashing >= 2) throw fail(503, 'Sign-in is busy. Please retry.');
+    hashing++;
+    try { return await derive(password, salt, 32, { N: 32768, r: 8, p: 3, maxmem: 48 * 1024 * 1024 }); }
+    finally { hashing--; }
+  }
+  const cookieName = secure ? '__Host-nextune' : 'nextune';
+  function cookie(token, age) {
+    return cookieName + '=' + token + '; Path=/; HttpOnly; SameSite=Lax; Max-Age=' + age + (secure ? '; Secure' : '');
+  }
+  const server = http.createServer(async (req, res) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Content-Security-Policy', csp);
+    res.setHeader('Cache-Control', 'no-store');
+    function send(data, status = 200) {
+      res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify(data));
+    }
+    try {
+      const path = new URL(req.url, 'http://localhost').pathname;
+      if (!path.startsWith('/api/')) {
+        const file = path === '/' ? 'index.html' : path.slice(1);
+        if (!['GET', 'HEAD'].includes(req.method) || !assets.has(file)) throw fail(404, 'Page not found.');
+        const content = await readFile(resolve(root, file));
+        res.writeHead(200, { 'Content-Type': types[file.split('.').pop()] + '; charset=utf-8' });
+        return res.end(req.method === 'HEAD' ? undefined : content);
+      }
+      const route = req.method + ' ' + path;
+      const body = req.method === 'POST' ? await readBody(req) : {};
+      const token = (req.headers.cookie || '').split(';').map(v => v.trim()).find(v => v.startsWith(cookieName + '='))?.slice(cookieName.length + 1) || '';
+      const key = digest(token);
+      const user = db.prepare('SELECT users.* FROM users JOIN sessions ON users.id=sessions.user_id WHERE token=? AND expires>?').get(key, Date.now());
+      const songs = () => db.prepare('SELECT data FROM songs ORDER BY rowid DESC').all().map(s => JSON.parse(s.data));
+      if (route === 'GET /api/session') return send({ user: user ? profile(user) : null, library: user ? JSON.parse(user.library) : null, songs: songs(), clientId });
+      const ip = req.socket.remoteAddress;
+      if (route === 'POST /api/signup' || route === 'POST /api/login') {
+        limit('auth:' + ip, 30);
+        const email = field(body, 'email', 254).toLowerCase();
+        if (!emailPattern.test(email) || typeof body.password !== 'string' || !body.password || body.password.length > 256) throw fail(400, 'Enter a valid email and password.');
+        let account = db.prepare('SELECT * FROM users WHERE email=?').get(email);
+        if (path === '/api/signup') {
+          if (body.password.length < 12) throw fail(400, 'Use a password of at least 12 characters.');
+          const name = field(body, 'name', 80);
+          const langs = Object.keys(LANGUAGES).filter(l => Array.isArray(body.langs) && body.langs.includes(l));
+          const salt = randomBytes(16).toString('hex');
+          const hash = (await passwordHash(body.password, salt)).toString('hex');
+          const result = db.prepare('INSERT INTO users(email,name,salt,hash,langs,library) VALUES(?,?,?,?,?,?) ON CONFLICT(email) DO NOTHING').run(email, name, salt, hash, JSON.stringify(langs), JSON.stringify(emptyLibrary()));
+          if (!result.changes) throw fail(409, 'Unable to create an account with those details.');
+          account = db.prepare('SELECT * FROM users WHERE id=?').get(result.lastInsertRowid);
+        } else {
+          const hash = await passwordHash(body.password, account?.salt || dummySalt);
+          if (!account || !timingSafeEqual(Buffer.from(account.hash, 'hex'), hash)) throw fail(401, 'Incorrect email or password.');
+        }
+        const freshToken = randomBytes(32).toString('hex');
+        db.prepare('DELETE FROM sessions WHERE token=?').run(key);
+        db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(digest(freshToken), account.id, Date.now() + sessionAge * 1000);
+        res.setHeader('Set-Cookie', cookie(freshToken, sessionAge));
+        return send({ user: profile(account) });
+      }
+      if (route === 'POST /api/logout') {
+        db.prepare('DELETE FROM sessions WHERE token=?').run(key);
+        res.setHeader('Set-Cookie', cookie('', 0));
+        return send({ ok: true });
+      }
+      if (route === 'POST /api/contact') {
+        limit('contact:' + ip, 8);
+        const email = field(body, 'email', 254);
+        if (!emailPattern.test(email)) throw fail(400, 'Enter a valid email.');
+        db.prepare('INSERT INTO messages(name,email,message,created) VALUES(?,?,?,?)').run(field(body,'name',80), email, field(body,'message',4000), Date.now());
+        return send({ ok: true }, 201);
+      }
+      if (!user) throw fail(401, 'Sign in to continue.');
+      if (route === 'POST /api/library') {
+        if (body.userId !== user.id) throw fail(409, 'Account changed. Reload this tab.');
+        db.exec('BEGIN IMMEDIATE');
+        try {
+          const state = JSON.parse(db.prepare('SELECT library FROM users WHERE id=?').get(user.id).library);
+          try { change(state, body); } catch (e) { throw fail(400, e.message); }
+          db.prepare('UPDATE users SET library=? WHERE id=?').run(JSON.stringify(state), user.id);
+          db.exec('COMMIT');
+          return send(state);
+        } catch (e) { db.exec('ROLLBACK'); throw e; }
+      }
+      if (!path.startsWith('/api/admin/')) throw fail(404, 'Unknown endpoint.');
+      if (!user.admin) throw fail(403, 'Administrator access required.');
+      if (route === 'GET /api/admin/overview') return send({
+        songs: songs(), users: db.prepare('SELECT name,email,admin FROM users ORDER BY id DESC').all(),
+        messages: db.prepare('SELECT name,email,message,created FROM messages ORDER BY id DESC').all()
+      });
+      if (route === 'POST /api/admin/song') {
+        const id = body.id ? field(body, 'id', 100) : 'custom_' + randomUUID();
+        if (body.id && !db.prepare('SELECT id FROM songs WHERE id=?').get(id)) throw fail(404, 'Track no longer exists.');
+        const song = track({ ...body, id, name: field(body,'name',200), artist: field(body,'artist',200) });
+        if (!song || !hasMood(body.mood) || (body.image && !httpsUrl(body.image))) throw fail(400, 'Choose a mood and valid HTTPS media URLs.');
+        db.prepare('INSERT OR REPLACE INTO songs VALUES(?,?)').run(id, JSON.stringify(song));
+        return send({ songs: songs() });
+      }
+      if (route === 'POST /api/admin/delete') {
+        db.prepare('DELETE FROM songs WHERE id=?').run(field(body,'id',100));
+        return send({ songs: songs() });
+      }
+      throw fail(404, 'Unknown endpoint.');
+    } catch (e) {
+      if (!e.status) console.error(e);
+      send({ error: e.status ? e.message : 'Something went wrong on the server.' }, e.status || 500);
+    }
+  });
+  server.on('close', () => { clearInterval(sweep); db.close(); });
+  return server;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  const database = process.env.NEXTUNE_DB || resolve(root, 'data/nextune.sqlite');
+  if (process.argv[2] === 'grant-admin') {
+    const db = new DatabaseSync(database);
+    const result = db.prepare('UPDATE users SET admin=1 WHERE email=?').run((process.argv[3] || '').trim().toLowerCase());
+    db.close();
+    if (!result.changes) throw Error('Register the intended account first.');
+    console.log('Administrator access granted.');
+  } else {
+    const server = await createServer({ database });
+    const host = process.env.HOST || '127.0.0.1';
+    const port = Number(process.env.PORT || 8000);
+    server.listen(port, host, () => console.log('NexTune listening on http://' + host + ':' + port));
+  }
+}
