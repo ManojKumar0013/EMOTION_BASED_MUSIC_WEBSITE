@@ -14,7 +14,7 @@ const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const digest = value => createHash('sha256').update(value).digest('hex');
 const fail = (status, message) => Object.assign(Error(message), { status });
 const types = { html: 'text/html', js: 'text/javascript', css: 'text/css' };
-const assets = new Set(['index.html', 'app.js', 'core.js', 'catalog.js', 'style.css']);
+const assets = new Set(['index.html', 'login.html', 'signup.html', 'account.js', 'api.js', 'app.js', 'core.js', 'catalog.js', 'style.css']);
 const sessionAge = 604800;
 const csp = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https:; media-src https:; connect-src 'self' https://api.jamendo.com; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 function field(body, key, length) {
@@ -97,6 +97,10 @@ export async function createServer({ database = process.env.NEXTUNE_DB || resolv
       const url = new URL(req.url, 'http://localhost');
       const path = url.pathname;
       if (!path.startsWith('/api/')) {
+        if (['GET', 'HEAD'].includes(req.method) && ['/login', '/signup'].includes(path)) {
+          res.writeHead(302, { Location: path.slice(1) + '.html' });
+          return res.end();
+        }
         const file = path === '/' ? 'index.html' : path.slice(1);
         if (!['GET', 'HEAD'].includes(req.method) || !assets.has(file)) throw fail(404, 'Page not found.');
         const content = await readFile(resolve(root, file));

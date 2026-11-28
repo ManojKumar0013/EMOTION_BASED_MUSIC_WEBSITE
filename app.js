@@ -1,3 +1,4 @@
+import { requestApi } from './api.js';
 import { MOODS, LANGUAGES, SPEEDS, emptyLibrary, change, restore, tracks, playlist } from './core.js';
 import { DEFAULT_CLIENT_ID, findTracks } from './catalog.js';
 
@@ -55,25 +56,15 @@ function reloadAccount() {
   reloading = true;
   $('app').hidden = true;
   $('profileDrop').classList.remove('open');
-  $('authWrap').hidden = true;
   location.reload();
 }
 async function api(path, body) {
-  const headers = {};
-  if (user) headers['X-Nextune-User'] = String(user.id);
-  const options = { cache: 'no-store', headers, signal: AbortSignal.timeout(body === undefined ? 8000 : 12000) };
-  if (body !== undefined) {
-    Object.assign(headers, { 'Content-Type': 'application/json', 'X-Nextune': '1' });
-    Object.assign(options, { method: 'POST', body: JSON.stringify(body) });
+  try {
+    return await requestApi(path, body, user?.id);
+  } catch (error) {
+    if (user && (error.status === 401 || error.code === 'session_changed' || (error.status === 403 && path.startsWith('admin/')))) reloadAccount();
+    throw error;
   }
-  const response = await fetch('api/' + path, options);
-  const json = response.headers.get('content-type')?.includes('application/json');
-  const result = json ? await response.json() : null;
-  if (!response.ok || !json) {
-    if (user && (response.status === 401 || result?.code === 'session_changed' || (response.status === 403 && path.startsWith('admin/')))) reloadAccount();
-    throw Object.assign(Error(result?.error || 'The account service is unavailable.'), { status: response.status, code: result?.code });
-  }
-  return result;
 }
 function localRead(key) {
   const value = localStorage.getItem(key);
@@ -175,50 +166,8 @@ function navTo(next) {
   refreshLibrary();
   if (page === 'admin') refreshAdmin();
 }
-function showAuth(tab = 'login') {
-  closeSidebar();
-  closeProfile();
-  $('app').inert = true;
-  $('authWrap').hidden = false;
-  for (const key of ['login','signup']) {
-    $(key + 'Form').hidden = key !== tab;
-    $(key + 'Err').hidden = true;
-    $('tab' + (key === 'login' ? 'Login' : 'Signup')).classList.toggle('active', tab === key);
-  }
-  $(tab === 'login' ? 'loginEmail' : 'signupName').focus();
-}
-function hideAuth() {
-  if ($('authWrap').getAttribute('aria-busy') === 'true') return;
-  for (const id of ['loginPass', 'signupPass']) {
-    $(id).value = '';
-    $(id).type = 'password';
-  }
-  $('authWrap').hidden = true;
-  $('app').inert = false;
-  $('avatarBtn').focus();
-}
-async function authenticate(tab) {
-  if ($('authWrap').getAttribute('aria-busy') === 'true') return;
-  const controls = all('#authWrap button');
-  $('authWrap').setAttribute('aria-busy', 'true');
-  for (const control of controls) control.disabled = true;
-  const error = $(tab + 'Err');
-  error.hidden = true;
-  try {
-    await mutations;
-    await api(tab, { email: $(tab + 'Email').value.trim(), password: $(tab + 'Pass').value,
-      name: $('signupName').value.trim(), langs: all('[data-lang].on').map(el => el.dataset.lang) });
-    accountEvents?.postMessage('changed');
-    location.reload();
-  } catch (e) {
-    error.hidden = false;
-    error.textContent = e.message;
-    $('authWrap').setAttribute('aria-busy', 'false');
-    for (const control of controls) control.disabled = false;
-  }
-}
-async function accountAction() {
-  if (!user) return showAuth();
+async function signOut() {
+  if (!user) return;
   await mutations;
   await api('logout', {});
   accountEvents?.postMessage('changed');
@@ -764,7 +713,7 @@ async function refreshAdmin() {
   } catch (e) { toast(e.message); }
 }
 const actions = {
-  toggleSidebar, closeSidebar, toggleProfile, doLogout: accountAction, loadMoreSongs: () => fetchFeed(true),
+  toggleSidebar, closeSidebar, toggleProfile, doLogout: signOut, loadMoreSongs: () => fetchFeed(true),
   clearFavorites: () => confirm('Clear all favourites?') && mutate({type:'clear-favourites'}),
   clearRecent: () => confirm('Clear recently played?') && mutate({type:'clear-recent'}),
   submitContact, toggleAddSong: () => songForm(), addAdminSong: () => editCatalog(),
@@ -776,14 +725,16 @@ document.addEventListener('click', e => {
   if (!e.target.closest('.profile-drop, #avatarBtn')) closeProfile();
   if (!e.target.closest('.search-wrap')) closeSearch();
   if (!el) return;
+  if (el.matches('a[data-guest-links], [data-guest-links] a') && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
+    e.preventDefault();
+    mutations.then(() => location.assign(el.href));
+    return;
+  }
   const d = el.dataset;
   if (d.page) { e.preventDefault(); navTo(d.page); }
   else if (d.mood) selectFeed(d.mood);
   else if (d.preset) selectFeed(d.preset,true);
   else if (d.action) Promise.resolve(actions[d.action]?.()).catch(err => toast(err.message));
-  else if (d.authTab) showAuth(d.authTab);
-  else if (d.password) $(d.password).type = $(d.password).type === 'password' ? 'text' : 'password';
-  else if (d.lang) el.setAttribute('aria-pressed', el.classList.toggle('on'));
   else if (d.adminTab) {
     all('.admin-tab').forEach(b => b.setAttribute('aria-pressed',b.classList.toggle('active',b === el)));
     all('.admin-panel').forEach(panel => panel.classList.toggle('active',panel.id === 'adminTab-' + d.adminTab));
@@ -791,13 +742,12 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') {
-    if (!$('authWrap').hidden) hideAuth();
-    else if ($('profileDrop').classList.contains('open')) { closeProfile(); $('avatarBtn').focus(); }
+    if ($('profileDrop').classList.contains('open')) { closeProfile(); $('avatarBtn').focus(); }
     else if (!$('sidebar').inert) closeSidebar();
     else closeSearch();
     return;
   }
-  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || !$('authWrap').hidden || !queue[index] || e.target.closest('input,textarea,select,button,a,[contenteditable]')) return;
+  if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || !queue[index] || e.target.closest('input,textarea,select,button,a,[contenteditable]')) return;
   if (e.code === 'Space') { e.preventDefault(); togglePlay(); }
   if (e.key === 'ArrowRight') { e.preventDefault(); actions.nextSong(); }
   if (e.key === 'ArrowLeft') { e.preventDefault(); actions.prevSong(); }
@@ -936,24 +886,21 @@ async function init() {
   }
   $('startup').hidden = true;
   $('app').hidden = false;
-  $('authWrap').hidden = true;
   $('pdName').textContent = user?.name || 'Guest listener';
   $('pdEmail').textContent = $('sidebarUserEmail').textContent = user?.email || (ephemeral ? 'Temporary library · this tab only' : 'Library on this browser');
   $('avatarBtn').textContent = $('pdAvatar').textContent = user?.name.slice(0,1).toUpperCase() || '♫';
   for (const id of ['adminMenuItem','snav-admin','sidebarAdminLbl']) $(id).hidden = !user?.isAdmin;
-  all('[data-action=doLogout]').forEach(b => { b.hidden = !onlineAccounts; b.textContent = user ? 'Sign out' : 'Sign in / Create account'; });
+  all('[data-action=doLogout]').forEach(el => { el.hidden = !user; });
+  all('[data-guest-links]').forEach(el => { el.hidden = !!user; });
   if (!onlineAccounts) {
     const contact = document.querySelector('[data-action=submitContact]').parentElement;
     contact.replaceChildren(node('h3','card-title','Project feedback'),node('p','card-text','Use the GitHub repository link to contact the project team.'));
   }
-  for (const tab of ['login','signup']) $(tab + 'Form').addEventListener('submit', e => { e.preventDefault(); authenticate(tab); });
   for (const [name, description] of [['Happy','Bright and upbeat'],['Chill','Slow things down'],['Workout','Keep moving'],['Party','Fill the dance floor']]) {
     const item = button('',name + ' playlist',() => selectFeed(name,true),'preset-card');
     item.append(node('strong','',name),node('span','',description));
     $('homePresets').append(item);
   }
-  $('guestBtn').addEventListener('click', hideAuth);
-  all('[data-lang]').forEach(b => b.setAttribute('aria-pressed',b.classList.contains('on')));
   $('searchInput').addEventListener('input',search);
   $('searchInput').addEventListener('focus',search);
   $('genreFilter').addEventListener('change',() => fetchFeed(false));

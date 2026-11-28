@@ -59,7 +59,9 @@
   <button type="button" class="pd-item pd-admin-item" id="adminMenuItem"
        data-page="admin"
        hidden>⚙️ Admin Panel</button>
-  <button type="button" class="pd-item pd-danger" data-action="doLogout" >🚪 Sign Out</button>
+  <a href="login.html" class="pd-item" data-guest-links hidden>Log in</a>
+  <a href="signup.html" class="pd-item" data-guest-links hidden>Sign up</a>
+  <button type="button" hidden class="pd-item pd-danger" data-action="doLogout" >🚪 Sign Out</button>
 </div>
 
 <p id="startup" class="empty-state" role="status">Opening NexTune…</p>
@@ -201,8 +203,9 @@
       </button>
 
       <div class="sidebar-footer">
+        <a href="login.html" class="btn btn-outline btn-full" data-guest-links hidden>Log in</a>
         <button class="btn btn-outline btn-full"
-                data-action="doLogout">Sign Out</button>
+                data-action="doLogout" hidden>Sign Out</button>
       </div>
 
     </div>
@@ -220,6 +223,10 @@
           <p  class="hello-time" id="timeLabel">Good morning</p>
           <h1 class="hello-name" id="helloName">Hey there 👋</h1>
           <p  class="hello-sub">Select how you feel to find your next track.</p>
+          <nav class="account-links" data-guest-links hidden aria-label="Your account">
+            <a href="login.html" class="btn btn-accent">Log in</a>
+            <a href="signup.html" class="btn btn-outline">Sign up</a>
+          </nav>
         </div>
 
         
@@ -793,108 +800,6 @@
 
 </div>
 
-
-<div id="authWrap" role="dialog" aria-label="NexTune account" hidden>
-  <div class="auth-screen">
-    <div class="auth-card">
-
-      <div class="auth-brand">
-        <span class="auth-wave">🎵</span>
-        <span class="auth-brand-name">NexTune</span>
-        <p class="auth-brand-sub">Your NexTune account</p>
-      </div>
-
-      <div class="auth-tabs">
-        <button class="auth-tab active" id="tabLogin"
-                data-auth-tab="login">Sign In</button>
-        <button class="auth-tab" id="tabSignup"
-                data-auth-tab="signup">Create Account</button>
-      </div>
-
-      <form id="loginForm">
-
-        <div class="msg err" id="loginErr" role="alert" hidden></div>
-
-        <div class="field">
-          <label for="loginEmail">Email</label>
-          <input type="email" id="loginEmail" required maxlength="254"
-                 placeholder="you@email.com"
-                 autocomplete="email"/>
-        </div>
-
-        <div class="field">
-          <label for="loginPass">Password</label>
-          <div class="pass-wrap">
-            <input type="password" id="loginPass" required maxlength="256"
-                   placeholder="••••••••"
-                   autocomplete="current-password"
-                   />
-            <button class="pass-toggle"
-                    data-password="loginPass"
-                    aria-label="Show or hide password"
-                    type="button">👁</button>
-          </div>
-        </div>
-
-        <button class="btn btn-accent btn-full mt-12"
-                type="submit">Sign In →</button>
-      </form>
-
-      <form id="signupForm" hidden>
-
-        <div class="msg err" id="signupErr" role="alert" hidden></div>
-        <div class="msg ok"  id="signupOk"  role="status" hidden></div>
-
-        <div class="field">
-          <label for="signupName">Full Name</label>
-          <input type="text" id="signupName" required maxlength="80"
-                 placeholder="Your full name"
-                 autocomplete="name"/>
-        </div>
-
-        <div class="field">
-          <label for="signupEmail">Email</label>
-          <input type="email" id="signupEmail" required maxlength="254"
-                 placeholder="you@email.com"
-                 autocomplete="email"/>
-        </div>
-
-        <div class="field">
-          <label for="signupPass">Password</label>
-          <div class="pass-wrap">
-            <input type="password" id="signupPass" required minlength="12" maxlength="256"
-                   placeholder="at least 12 characters"
-                   autocomplete="new-password"/>
-            <button class="pass-toggle"
-                    data-password="signupPass"
-                    aria-label="Show or hide password"
-                    type="button">👁</button>
-          </div>
-        </div>
-
-        <div class="field">
-          <label>Preferred Music Languages
-            <span class="field-hint">(select all you enjoy)</span>
-          </label>
-          <div class="lang-grid">
-            <button type="button" class="lang-chip"    data-lang="English">🇬🇧 English</button>
-            <button type="button" class="lang-chip on" data-lang="Hindi">🇮🇳 Hindi</button>
-            <button type="button" class="lang-chip"    data-lang="Tamil">🎵 Tamil</button>
-            <button type="button" class="lang-chip"    data-lang="Telugu">🎶 Telugu</button>
-            <button type="button" class="lang-chip on" data-lang="Malayalam">🌴 Malayalam</button>
-            <button type="button" class="lang-chip"    data-lang="Kannada">🎼 Kannada</button>
-            <button type="button" class="lang-chip"    data-lang="Korean">🇰🇷 Korean</button>
-            <button type="button" class="lang-chip"    data-lang="Spanish">🇪🇸 Spanish</button>
-          </div>
-        </div>
-
-        <button class="btn btn-accent btn-full mt-12"
-                type="submit">Create Account →</button>
-      </form>
-      <button type="button" class="btn btn-outline btn-full mt-12" id="guestBtn">Continue as guest</button>
-    </div>
-  </div>
-</div>
 
 <audio id="audioEl" preload="none" crossorigin="anonymous"></audio>
 

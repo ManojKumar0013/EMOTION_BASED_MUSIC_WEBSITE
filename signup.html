@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Create your account to access your listening library."/>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https:; media-src https:; connect-src 'self' https://api.jamendo.com; base-uri 'none'; form-action 'self'"/>
+  <title>Sign up · NexTune</title>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=Nunito:wght@300;400;500;600;700;800;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="account-page">
+  <main class="account-shell">
+    <a class="account-brand" href="./">♫ NexTune</a>
+    <section class="auth-card" aria-labelledby="accountHeading">
+      <h1 id="accountHeading">Create your account</h1>
+      <p class="account-intro">Save your favourites and carry your playlists between devices.</p>
+      <noscript>Enable JavaScript to use your NexTune account.</noscript>
+      <p id="availability" role="status">Connecting to NexTune…</p>
+      <button type="button" class="btn btn-outline" id="retry" hidden>Retry connection</button>
+      <form id="signupForm" data-account="signup" method="post" action="api/signup">
+        <fieldset id="credentials" disabled>
+          <div class="field">
+            <label for="signupName">Full name</label>
+            <input id="signupName" name="name" autocomplete="name" maxlength="80" required>
+          </div>
+          <div class="field">
+            <label for="signupEmail">Email</label>
+            <input id="signupEmail" name="email" type="email" autocomplete="email" maxlength="254" required>
+          </div>
+          <div class="field">
+            <label for="signupPass">Password</label>
+            <div class="pass-wrap">
+              <input id="signupPass" name="password" type="password" autocomplete="new-password" maxlength="256" minlength="12" aria-describedby="passwordHint" required>
+              <button id="showPassword" class="pass-toggle" type="button" aria-label="Show password" aria-controls="signupPass">Show</button>
+            </div>
+            <small id="passwordHint">Use at least 12 characters.</small>
+          </div>
+          <fieldset class="language-options">
+            <legend>Preferred music languages <span>(optional)</span></legend>
+            <div class="lang-grid">
+              <label><input type="checkbox" name="langs" value="English"> English</label>
+              <label><input type="checkbox" name="langs" value="Hindi" checked> Hindi</label>
+              <label><input type="checkbox" name="langs" value="Tamil"> Tamil</label>
+              <label><input type="checkbox" name="langs" value="Telugu"> Telugu</label>
+              <label><input type="checkbox" name="langs" value="Malayalam" checked> Malayalam</label>
+              <label><input type="checkbox" name="langs" value="Kannada"> Kannada</label>
+              <label><input type="checkbox" name="langs" value="Korean"> Korean</label>
+              <label><input type="checkbox" name="langs" value="Spanish"> Spanish</label>
+            </div>
+          </fieldset>
+          <button class="btn btn-accent btn-full mt-12" type="submit">Create account</button>
+        </fieldset>
+        <p id="formError" class="msg err" role="alert" hidden></p>
+      </form>
+      <p class="account-switch">Already have an account? <a href="login.html">Log in</a></p>
+    </section>
+    <a class="guest-return" href="./">Continue listening as a guest</a>
+  </main>
+  <script type="module" src="account.js"></script>
+</body>
+</html>

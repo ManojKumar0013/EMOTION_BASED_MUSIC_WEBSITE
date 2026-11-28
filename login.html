@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Log in to NexTune to access your listening library."/>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https:; media-src https:; connect-src 'self' https://api.jamendo.com; base-uri 'none'; form-action 'self'"/>
+  <title>Log in · NexTune</title>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=Nunito:wght@300;400;500;600;700;800;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="account-page">
+  <main class="account-shell">
+    <a class="account-brand" href="./">♫ NexTune</a>
+    <section class="auth-card" aria-labelledby="accountHeading">
+      <h1 id="accountHeading">Log in to NexTune</h1>
+      <p class="account-intro">Pick up where you left off with your favourites and playlists.</p>
+      <noscript>Enable JavaScript to use your NexTune account.</noscript>
+      <p id="availability" role="status">Connecting to NexTune…</p>
+      <button type="button" class="btn btn-outline" id="retry" hidden>Retry connection</button>
+      <form id="loginForm" data-account="login" method="post" action="api/login">
+        <fieldset id="credentials" disabled>
+          <div class="field">
+            <label for="loginEmail">Email</label>
+            <input id="loginEmail" name="email" type="email" autocomplete="username" maxlength="254" required>
+          </div>
+          <div class="field">
+            <label for="loginPass">Password</label>
+            <div class="pass-wrap">
+              <input id="loginPass" name="password" type="password" autocomplete="current-password" maxlength="256" required>
+              <button id="showPassword" class="pass-toggle" type="button" aria-label="Show password" aria-controls="loginPass">Show</button>
+            </div>
+          </div>
+          <button class="btn btn-accent btn-full mt-12" type="submit">Log in</button>
+        </fieldset>
+        <p id="formError" class="msg err" role="alert" hidden></p>
+      </form>
+      <p class="account-switch">New to NexTune? <a href="signup.html">Create an account</a></p>
+    </section>
+    <a class="guest-return" href="./">Continue listening as a guest</a>
+  </main>
+  <script type="module" src="account.js"></script>
+</body>
+</html>
