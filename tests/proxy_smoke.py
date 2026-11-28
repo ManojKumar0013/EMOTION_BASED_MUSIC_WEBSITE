@@ -3,6 +3,7 @@ import http.client
 import json
 import os
 from pathlib import Path
+import signal
 import socket
 import sqlite3
 import ssl
@@ -19,8 +20,14 @@ def port():
         return sock.getsockname()[1]
 
 
+def stop_node(proc):
+    if proc.poll() is None:
+        os.killpg(proc.pid, signal.SIGTERM)
+    proc.wait(timeout=5)
+
+
 def start_node(env):
-    proc = subprocess.Popen(["node", "server.js"], env=env, cwd=ROOT)
+    proc = subprocess.Popen(["npm", "start"], env=env, cwd=ROOT, start_new_session=True)
     try:
         for _ in range(100):
             if proc.poll() is not None:
@@ -32,8 +39,7 @@ def start_node(env):
                 time.sleep(0.05)
         raise RuntimeError("Node startup timed out")
     except BaseException:
-        proc.terminate()
-        proc.wait()
+        stop_node(proc)
         raise
 
 
@@ -99,8 +105,7 @@ def run():
             cookie = header.split(";")[0]
             user_id = account["user"]["id"]
             assert request("library", {"type": "mood", "mood": "joy", "userId": user_id}, cookie)[0] == 200
-            node.terminate()
-            node.wait()
+            stop_node(node)
             node = start_node(env)
             assert request("export", cookie=cookie)[2]["library"]["moods"][0]["mood"] == "joy"
             for command in ("grant-admin", "revoke-admin"):
@@ -117,8 +122,7 @@ def run():
             if proxy is not None:
                 proxy.terminate()
                 proxy.wait(timeout=5)
-            node.terminate()
-            node.wait(timeout=5)
+            stop_node(node)
 
 
 if __name__ == "__main__":

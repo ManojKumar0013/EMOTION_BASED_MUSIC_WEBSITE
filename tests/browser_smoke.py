@@ -62,7 +62,14 @@ def run(base, browser, env):
             route.fulfill(content_type="application/json", headers={"Access-Control-Allow-Origin": "*"},
                           body=json.dumps({"headers": {"status": "success"}, "results": songs}))
         if "id" in params:
-            respond([fixture_tracks[key] for key in params["id"][0].split() if key in fixture_tracks])
+            refreshed = []
+            for key in params["id"][0].split():
+                if key in fixture_tracks:
+                    track = dict(fixture_tracks[key])
+                    if track["name"].startswith("recoverable"):
+                        track.update(name="Updated recording title", artist_name="Updated artist", audio="https://media.example/refreshed.wav")
+                    refreshed.append(track)
+            respond(refreshed)
             return
         tag = params.get("tags", params.get("search", ["track"]))[0]
         off = int(params.get("offset", ["0"])[0])
@@ -75,10 +82,13 @@ def run(base, browser, env):
             track_id = fixture_ids.setdefault((tag, i), str(len(fixture_ids) + 1))
             song = {"id": track_id, "name": f"{tag} {i}", "artist_name": "Test artist",
                     "audio": f"https://media.example/{tag}/{i}.wav"}
+            if tag == "recoverable":
+                song["audio"] = "https://media.example/expired.wav"
             fixture_tracks[track_id] = song
             songs.append(song)
         respond(songs)
 
+    page.route("https://media.example/expired.wav", lambda r: r.fulfill(status=410, headers={"Access-Control-Allow-Origin": "*"}))
     page.route("https://api.jamendo.com/**", catalog)
     page.goto(base)
     def nav(name):
@@ -156,6 +166,11 @@ def run(base, browser, env):
     expect(page.locator(".sr-item")).to_have_count(8)
     page.locator(".sr-item").first.click()
     expect(page.locator("#playerTitle")).to_have_text("piano 0")
+    page.locator("#searchInput").fill("recoverable")
+    page.get_by_role("button", name="Play recoverable 0 by Test artist").click()
+    expect(page.locator("#playerTitle")).to_have_text("Updated recording title")
+    expect(page.locator("#playerArtist")).to_have_text("Updated artist")
+    expect(page.locator("#playBtn")).to_have_attribute("aria-label", "Pause")
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
     page.set_viewport_size({"width": 1280, "height": 800})
     nav("home")
@@ -186,6 +201,20 @@ def run(base, browser, env):
     page.get_by_role("link", name="Return to player").click()
     expect(page.locator("#helloName")).to_have_text("Hey Test")
     expect(page.locator("#favBadge")).to_have_text("0")
+    play_requests = []
+
+    def lose_first_play_response(route):
+        body = route.request.post_data_json if route.request.method == "POST" else {}
+        if body.get("type") == "played":
+            play_requests.append(body["requestId"])
+            if len(play_requests) == 1:
+                response = route.fetch()
+                assert response.ok
+                route.abort()
+                return
+        route.continue_()
+
+    page.route("**/api/library", lose_first_play_response)
     page.locator("button[data-mood=joy]").click()
     page.locator("#songGrid .song-fav-btn").first.click()
     expect(page.locator("#favBadge")).to_have_text("1")
@@ -214,7 +243,8 @@ def run(base, browser, env):
         device.locator("#download").click()
     with open(export.value.path()) as output:
         data = json.load(output)
-    assert data["library"]["plays"] >= 1
+    assert len(play_requests) == 2 and play_requests[0] == play_requests[1]
+    assert data["library"]["plays"] == 1
     assert data["library"]["playlists"][0]["name"] == "Across devices"
     device.once("dialog", lambda d: d.dismiss())
     device.locator("#erase").click()
