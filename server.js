@@ -1,20 +1,18 @@
+import { migrate, configuredMailer, fail, emailPattern, digest, transaction, clientAddress, rateLimit, accountServices } from './services.js';
 import http from 'node:http';
 import { DEFAULT_CLIENT_ID } from './catalog.js';
 import { DatabaseSync } from 'node:sqlite';
-import { randomBytes, scrypt, timingSafeEqual, createHash, randomUUID } from 'node:crypto';
+import { randomBytes, scrypt, timingSafeEqual, randomUUID } from 'node:crypto';
 import { promisify } from 'node:util';
-import { readFile, mkdir } from 'node:fs/promises';
+import { readFile, mkdir, open, chmod } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { change, emptyLibrary, hasMood, httpsUrl, track, LANGUAGES } from './core.js';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const derive = promisify(scrypt);
-const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const digest = value => createHash('sha256').update(value).digest('hex');
-const fail = (status, message) => Object.assign(Error(message), { status });
 const types = { html: 'text/html', js: 'text/javascript', css: 'text/css' };
-const assets = new Set(['index.html', 'login.html', 'signup.html', 'account.js', 'api.js', 'app.js', 'core.js', 'catalog.js', 'style.css']);
+const assets = new Set(['index.html', 'login.html', 'signup.html', 'account.js', 'manage.html', 'manage.js', 'api.js', 'app.js', 'core.js', 'catalog.js', 'style.css']);
 const sessionAge = 604800;
 const csp = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https:; media-src https:; connect-src 'self' https://api.jamendo.com; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 function field(body, key, length) {
@@ -43,24 +41,25 @@ async function readBody(req, secure) {
 }
 
 export async function createServer({ database = process.env.NEXTUNE_DB || resolve(root, 'data/nextune.sqlite'),
+  mailer = configuredMailer(), trustedProxies = (process.env.NEXTUNE_TRUSTED_PROXIES || '').split(',').map(s => s.trim()).filter(Boolean),
   secure = process.env.NODE_ENV === 'production', clientId = process.env.JAMENDO_CLIENT_ID || DEFAULT_CLIENT_ID } = {}) {
-  if (database !== ':memory:') await mkdir(dirname(database), { recursive: true, mode: 0o700 });
+  if (database !== ':memory:') {
+    await mkdir(dirname(database), { recursive: true, mode: 0o700 });
+    await (await open(database, 'a', 0o600)).close();
+    await chmod(database, 0o600);
+  }
   const db = new DatabaseSync(database);
   db.exec(`PRAGMA journal_mode=WAL; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000;
     CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, email TEXT UNIQUE, name TEXT, salt TEXT, hash TEXT, langs TEXT, admin INTEGER DEFAULT 0, library TEXT);
     CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, user_id INTEGER REFERENCES users(id), expires INTEGER);
     CREATE TABLE IF NOT EXISTS songs(id TEXT PRIMARY KEY, data TEXT);
     CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY, name TEXT, email TEXT, message TEXT, created INTEGER);`);
-  const limits = new Map();
-  function limit(key, cap) {
-    const now = Date.now();
-    const bucket = limits.get(key);
-    if (bucket && bucket.until > now && bucket.count >= cap) throw fail(429, 'Too many attempts. Please try again later.');
-    if (bucket && bucket.until > now) bucket.count++;
-    else limits.set(key, { count: 1, until: now + 600000 });
-  }
+  migrate(db);
+  const trusted = new Set(trustedProxies);
+  const limit = (key, cap) => rateLimit(db,key,cap);
+  const accounts = accountServices(db,mailer,passwordHash);
   const sweep = setInterval(() => {
-    for (const [key, bucket] of limits) if (bucket.until <= Date.now()) limits.delete(key);
+    for (const table of ['receipts','rate_limits','mail_tokens']) db.prepare('DELETE FROM '+table+' WHERE expires<=?').run(Date.now());
     db.prepare('DELETE FROM sessions WHERE expires <= ?').run(Date.now());
   }, 600000).unref();
   function adminPage(kind, before = Number.MAX_SAFE_INTEGER) {
@@ -71,7 +70,7 @@ export async function createServer({ database = process.env.NEXTUNE_DB || resolv
     const items = rows.slice(0, 50);
     return { items, next: rows.length > items.length ? items.at(-1).id : null };
   }
-  const profile = u => ({ id: u.id, email: u.email, name: u.name, langs: JSON.parse(u.langs), isAdmin: !!u.admin });
+  const profile = u => ({ id: u.id, email: u.email, name: u.name, langs: JSON.parse(u.langs), isAdmin: !!u.admin, verified: !!u.verified });
   const dummySalt = randomBytes(16).toString('hex');
   let hashing = 0;
   async function passwordHash(password, salt) {
@@ -111,21 +110,22 @@ export async function createServer({ database = process.env.NEXTUNE_DB || resolv
       const body = req.method === 'POST' ? await readBody(req, secure) : {};
       const token = (req.headers.cookie || '').split(';').map(v => v.trim()).find(v => v.startsWith(cookieName + '='))?.slice(cookieName.length + 1) || '';
       const key = digest(token);
-      const user = db.prepare('SELECT users.id, email, name, langs, admin, expires FROM users JOIN sessions ON users.id=sessions.user_id WHERE token=? AND expires>?').get(key, Date.now());
+      const user = db.prepare('SELECT users.id, email, name, langs, admin, verified, version, expires FROM users JOIN sessions ON users.id=sessions.user_id WHERE token=? AND expires>?').get(key, Date.now());
       const songs = () => db.prepare('SELECT data FROM songs ORDER BY rowid DESC').all().map(s => JSON.parse(s.data));
       if (req.headers['x-nextune-user'] && req.headers['x-nextune-user'] !== String(user?.id)) {
         throw Object.assign(fail(409, 'Account changed. Reload this tab.'), { code: 'session_changed' });
       }
-      if (route === 'GET /api/identity') return send({ id: user?.id ?? null, admin: !!user?.admin });
+      if (route === 'GET /api/identity') return send({ id: user?.id ?? null, admin: !!user?.admin, mailEnabled: !!mailer, verified: !!user?.verified });
       if (route === 'GET /api/session') {
         const library = user ? JSON.parse(db.prepare('SELECT library FROM users WHERE id=?').get(user.id).library) : null;
         return send({ user: user ? profile(user) : null, library, expiresInMs: user ? Math.max(0, user.expires - Date.now()) : null, songs: songs(), clientId });
       }
-      const ip = req.socket.remoteAddress;
+      const ip = clientAddress(req,trusted);
       if (route === 'POST /api/signup' || route === 'POST /api/login') {
-        limit('auth:' + ip, 30);
+        limit('auth:' + ip, 300);
         const email = field(body, 'email', 254).toLowerCase();
         if (!emailPattern.test(email) || typeof body.password !== 'string' || !body.password || body.password.length > 256) throw fail(400, 'Enter a valid email and password.');
+        limit('auth-account:' + email + ':' + ip, 24);
         let account = db.prepare('SELECT * FROM users WHERE email=?').get(email);
         if (path === '/api/signup') {
           if (body.password.length < 12) throw fail(400, 'Use a password of at least 12 characters.');
@@ -141,10 +141,13 @@ export async function createServer({ database = process.env.NEXTUNE_DB || resolv
           if (!account || !timingSafeEqual(Buffer.from(account.hash, 'hex'), hash)) throw fail(401, 'Incorrect email or password.');
         }
         const freshToken = randomBytes(32).toString('hex');
-        db.prepare('DELETE FROM sessions WHERE token=?').run(key);
-        db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(digest(freshToken), account.id, Date.now() + sessionAge * 1000);
+        transaction(db, () => {
+          if (!db.prepare('SELECT 1 FROM users WHERE id=? AND hash=?').get(account.id,account.hash)) throw fail(401,'Sign in again.');
+          db.prepare('DELETE FROM sessions WHERE token=?').run(key);
+          db.prepare('INSERT INTO sessions VALUES(?,?,?)').run(digest(freshToken),account.id,Date.now()+sessionAge*1000);
+        });
         res.setHeader('Set-Cookie', cookie(freshToken, sessionAge));
-        return send({ user: profile(account) });
+        return send({ user: profile(account), mailEnabled: !!mailer });
       }
       if (route === 'POST /api/logout') {
         db.prepare('DELETE FROM sessions WHERE token=?').run(key);
@@ -158,7 +161,35 @@ export async function createServer({ database = process.env.NEXTUNE_DB || resolv
         db.prepare('INSERT INTO messages(name,email,message,created) VALUES(?,?,?,?)').run(field(body,'name',80), email, field(body,'message',4000), Date.now());
         return send({ ok: true }, 201);
       }
+      if (route === 'POST /api/recovery') {
+        limit('recovery:'+ip,60);
+        const email = field(body,'email',254).toLowerCase();
+        limit('mail:'+ip+':'+email,6);
+        accounts.issue(db.prepare('SELECT id,email,verified FROM users WHERE email=?').get(email),'reset');
+        return send({ok:true},202);
+      }
+      if (route === 'POST /api/reset') {
+        limit('reset:'+ip,60);
+        await accounts.reset(body.token,body.password);
+        return send({ok:true});
+      }
       if (!user) throw fail(401, 'Sign in to continue.');
+      if (route === 'POST /api/verification') {
+        limit('verify:'+user.id,6);
+        accounts.issue(user,'verify');
+        return send({ok:true},202);
+      }
+      if (route === 'POST /api/verify') { accounts.verify(body.token,user); return send({ok:true}); }
+      if (route === 'GET /api/export') {
+        res.setHeader('Content-Disposition','attachment; filename="nextune-account.json"');
+        return send({ exportedAt:new Date().toISOString(), user:profile(user), library:JSON.parse(db.prepare('SELECT library FROM users WHERE id=?').get(user.id).library) });
+      }
+      if (route === 'POST /api/delete-account') {
+        limit('delete:'+user.id,12);
+        await accounts.remove(user,key,body);
+        res.setHeader('Set-Cookie',cookie('',0));
+        return send({ok:true});
+      }
       if (route === 'POST /api/library') {
         if (body.userId !== user.id) throw fail(409, 'Account changed. Reload this tab.');
         db.exec('BEGIN IMMEDIATE');
@@ -190,7 +221,7 @@ export async function createServer({ database = process.env.NEXTUNE_DB || resolv
         if (body.id && !db.prepare('SELECT id FROM songs WHERE id=?').get(id)) throw fail(404, 'Track no longer exists.');
         const song = track({ ...body, id, name: field(body,'name',200), artist: field(body,'artist',200) });
         if (!song || !hasMood(body.mood) || (body.image && !httpsUrl(body.image))) throw fail(400, 'Choose a mood and valid HTTPS media URLs.');
-        db.prepare('INSERT OR REPLACE INTO songs VALUES(?,?)').run(id, JSON.stringify(song));
+        db.prepare('INSERT INTO songs(id,data) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET data=excluded.data, revision=songs.revision+1').run(id, JSON.stringify(song));
         return send({ songs: songs() });
       }
       if (route === 'POST /api/admin/delete') {
@@ -199,7 +230,8 @@ export async function createServer({ database = process.env.NEXTUNE_DB || resolv
       }
       throw fail(404, 'Unknown endpoint.');
     } catch (e) {
-      if (!e.status) console.error(e);
+      if (e.retryAfter) res.setHeader('Retry-After', String(e.retryAfter));
+      if (!e.status) console.error('NexTune server request failed.');
       send({ error: e.status ? e.message : 'Something went wrong on the server.', code: e.status ? e.code : undefined }, e.status || 500);
     }
   });

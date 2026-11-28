@@ -91,6 +91,7 @@ export function change(state, op) {
       state.moods = [...state.moods, { mood: op.mood, ts: Date.now() }].slice(-2000);
       break;
     case 'clear-favourites': state.favourites = []; break;
+    case 'erase-history': state.recent = []; state.moods = []; state.plays = 0; break;
     case 'clear-recent': state.recent = []; break;
     case 'save-playlist': {
       const entry = playlist(op.playlist);

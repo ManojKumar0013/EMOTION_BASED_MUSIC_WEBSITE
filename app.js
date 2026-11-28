@@ -886,6 +886,7 @@ async function init() {
   }
   $('startup').hidden = true;
   $('app').hidden = false;
+  $('settingsLink').hidden = !user;
   $('pdName').textContent = user?.name || 'Guest listener';
   $('pdEmail').textContent = $('sidebarUserEmail').textContent = user?.email || (ephemeral ? 'Temporary library · this tab only' : 'Library on this browser');
   $('avatarBtn').textContent = $('pdAvatar').textContent = user?.name.slice(0,1).toUpperCase() || '♫';

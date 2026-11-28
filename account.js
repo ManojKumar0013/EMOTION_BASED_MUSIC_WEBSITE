@@ -67,7 +67,8 @@ form.addEventListener('submit', async event => {
       throw Error('Session cookie was unavailable.');
     }
     events?.postMessage('changed');
-    goHome();
+    if (mode === 'signup' && result.mailEnabled) location.replace('manage.html');
+    else goHome();
   } catch (e) {
     status.textContent = '';
     if (accepted) {

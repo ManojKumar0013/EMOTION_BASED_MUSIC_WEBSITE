@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="Manage your NexTune account and listening data."/>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https:; media-src https:; connect-src 'self' https://api.jamendo.com; base-uri 'none'; form-action 'self'"/>
+  <title>Account settings · NexTune</title>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=Nunito:wght@300;400;500;600;700;800;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body class="account-page">
+  <main class="account-shell">
+    <a class="account-brand" href="./">♫ NexTune</a>
+    <section class="auth-card" aria-labelledby="accountHeading">
+      <h1 id="accountHeading">Account settings</h1>
+      <p id="status" role="status">Connecting to NexTune…</p>
+      <p id="problem" role="alert"></p>
+      <button type="button" class="btn btn-outline" id="retry" hidden>Retry connection</button>
+      <div id="settings" hidden>
+        <p id="accountName"></p>
+        <button type="button" class="btn btn-outline" id="sendLink" hidden>Send verification link</button>
+        <p><a href="api/export" id="download">Download my account data</a></p>
+        <button type="button" class="btn btn-outline" id="erase">Erase listening history</button>
+        <details><summary>Delete my account</summary>
+          <p>This deletes your account, sessions and library. Feedback is retained separately. Backups expire under your operator’s retention policy.</p>
+          <form id="remove" method="post"><div class="field"><label>Current password <input type="password" name="password" autocomplete="current-password" maxlength="256" required></label></div>
+          <div class="field"><label>Type DELETE to confirm <input name="confirmation" required pattern="DELETE" autocomplete="off"></label></div>
+          <button class="btn btn-outline">Delete account permanently</button></form>
+        </details>
+      </div>
+      <form id="recovery" method="post" hidden><div class="field"><label>Account email <input name="email" type="email" maxlength="254" autocomplete="username" required></label></div><button class="btn btn-accent">Request a password reset</button></form>
+      <form id="reset" method="post" hidden><div class="field"><label>New password <input name="password" type="password" minlength="12" maxlength="256" required autocomplete="new-password"></label></div><button class="btn btn-accent">Save new password</button></form>
+      <button type="button" class="btn btn-accent" id="verify" hidden>Confirm my email address</button>
+      <p><a href="login.html">Log in</a> · <a href="./">Return to player</a></p>
+    </section></main><script type="module" src="manage.js"></script></body></html>
