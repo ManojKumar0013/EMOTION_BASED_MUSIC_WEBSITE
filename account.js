@@ -15,7 +15,9 @@ function concealPassword() {
 }
 async function checkService() {
   const current = ++check;
-  el('credentials').disabled = true;
+  const submit = form().querySelector('[type=submit]');
+  el('credentials').disabled = false;
+  submit.disabled = true;
   el('retry').hidden = true;
   el('availability').textContent = 'Connecting to NexTune…';
   try {
@@ -24,13 +26,14 @@ async function checkService() {
     if (!identity || !Object.hasOwn(identity,'id')) throw Error();
     if (identity.id !== null) { location.replace('./'); return; }
     el('availability').textContent = '';
-    el('credentials').disabled = false;
+    submit.disabled = false;
   } catch (error) {
     if (current !== check) return;
     const guest = error.status === 404 || error.status === 405;
-    el('availability').textContent = guest ? 'This edition supports guest listening. Accounts require the NexTune server.' :
-      'The account service is unavailable. Retry or continue listening as a guest.';
-    el('retry').hidden = guest;
+    el('availability').textContent = guest
+      ? 'This site offers guest listening. Open the server-hosted NexTune app to log in or create an account.'
+      : 'The account service is unavailable. You can enter your details and retry the connection.';
+    el('retry').hidden = false;
   }
 }
 
@@ -80,7 +83,7 @@ window.addEventListener('popstate',() => {
 deck.addEventListener('submit',async event => {
   event.preventDefault();
   const active = form();
-  if (pending || el('credentials').disabled || !active.reportValidity()) return;
+  if (pending || active.querySelector('[type=submit]').disabled || !active.reportValidity()) return;
   ++view;
   ++check;
   const mode = active.dataset.account;

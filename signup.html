@@ -27,7 +27,7 @@
       <p id="availability" role="status">Connecting to NexTune…</p>
       <button type="button" class="btn btn-outline" id="retry" hidden>Retry connection</button>
       <form id="signupForm" data-account="signup" method="post" action="api/signup">
-        <fieldset id="credentials" disabled>
+        <fieldset id="credentials">
           <div class="field">
             <label for="signupName">Full name</label>
             <input id="signupName" name="name" autocomplete="name" maxlength="80" required>
@@ -59,7 +59,7 @@
             </div>
           </fieldset>
           </details>
-          <button class="btn btn-accent btn-full mt-12" type="submit">Create account</button>
+          <button class="btn btn-accent btn-full mt-12" type="submit" disabled>Create account</button>
         </fieldset>
         <p id="formError" class="msg err" role="alert" hidden></p>
       </form>
