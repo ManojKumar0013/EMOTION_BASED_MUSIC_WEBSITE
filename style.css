@@ -2445,3 +2445,9 @@ html:has(.account-page) { overflow-y: auto; height: auto; max-height: none; }
 .account-switch a, .guest-return { color: #dec4ff; text-underline-offset: 3px; }
 .msg:not([hidden]) { display: block; }
 .account-shell .msg { margin-top: 12px; }
+
+#settings h2 { font-size: 1.05rem; margin: 1.25rem 0 .4rem; }
+#settings p, #settings details, #reset, #recovery { margin: .75rem 0; }
+#settings summary { cursor: pointer; }
+#settings summary:focus-visible { outline: 2px solid currentColor; }
+#problem:not(:empty) { color: #ffb3bd; margin: .75rem 0; }

@@ -16,6 +16,8 @@ let clientId = DEFAULT_CLIENT_ID;
 let library = emptyLibrary();
 let libraryVersion = 0;
 let customCursor = null;
+let customTracks = [];
+let providerTracks = [];
 let customGeneration = 0;
 let page = 'home';
 let mutations = Promise.resolve();
@@ -225,7 +227,9 @@ async function customPage(generation) {
   try {
     const page = await api('songs?mood='+encodeURIComponent(feed.mood)+(customCursor ? '&before='+customCursor : ''));
     if (customGeneration !== generation) return;
-    feed.songs = tracks([...feed.songs,...page.items]);
+    customTracks = tracks([...customTracks,...page.items]);
+    feed.songs = [...customTracks,...providerTracks];
+    if (feed.songs.length && feed.emptyResult) $('feedStatus').textContent = '';
     customCursor = page.next;
     button.textContent = 'More custom tracks';
     button.hidden = !customCursor;
@@ -245,6 +249,9 @@ async function fetchFeed(append) {
     customGeneration++;
     customCursor = null;
     $('moreCustom').hidden = true;
+    customTracks = [];
+    providerTracks = [];
+    feed.emptyResult = false;
     feed.songs = [];
     if (onlineAccounts && feed.mood && !$('genreFilter').value) customPage(customGeneration);
     feed.offset = 0;
@@ -257,7 +264,9 @@ async function fetchFeed(append) {
     const { songs, count } = await findTracks({ tags: [feed.tag, genre].filter(Boolean).join(' '), limit: 20, offset: feed.offset },
       { signal: AbortSignal.any([task.signal, AbortSignal.timeout(12000)]), clientId });
     if (task.signal.aborted) return;
-    feed.songs = tracks([...feed.songs, ...songs]);
+    providerTracks = tracks([...providerTracks,...songs]);
+    feed.songs = [...customTracks,...providerTracks];
+    feed.emptyResult = !feed.songs.length;
     feed.offset += count;
     feed.more = count === 20;
     $('feedStatus').textContent = feed.songs.length ? '' : 'No playable tracks match. Try another mood or genre.';

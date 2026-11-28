@@ -48,6 +48,8 @@ def run(base, browser, env):
     page = context.new_page()
     errors = []
     calls = []
+    fixture_tracks = {}
+    fixture_ids = {}
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.route("https://fonts.**/*", lambda r: r.abort())
     page.route("https://media.example/**", lambda r: r.fulfill(
@@ -56,17 +58,26 @@ def run(base, browser, env):
     def catalog(route):
         params = parse_qs(urlparse(route.request.url).query)
         calls.append(params)
+        def respond(songs):
+            route.fulfill(content_type="application/json", headers={"Access-Control-Allow-Origin": "*"},
+                          body=json.dumps({"headers": {"status": "success"}, "results": songs}))
+        if "id" in params:
+            respond([fixture_tracks[key] for key in params["id"][0].split() if key in fixture_tracks])
+            return
         tag = params.get("tags", params.get("search", ["track"]))[0]
         off = int(params.get("offset", ["0"])[0])
         count = int(params["limit"][0]) if off == 0 else 1
         if tag == "sad":
             route.fulfill(status=503, body="unavailable", headers={"Access-Control-Allow-Origin": "*"})
             return
-        songs = [{"id": str(i + 100 * len(tag) + off), "name": f"{tag} {i+off}",
-                  "artist_name": "Test artist", "audio": f"https://media.example/{tag}/{i}.wav"}
-                 for i in range(count)]
-        route.fulfill(content_type="application/json", headers={"Access-Control-Allow-Origin": "*"},
-                      body=json.dumps({"headers": {"status": "success"}, "results": songs}))
+        songs = []
+        for i in range(off, off + count):
+            track_id = fixture_ids.setdefault((tag, i), str(len(fixture_ids) + 1))
+            song = {"id": track_id, "name": f"{tag} {i}", "artist_name": "Test artist",
+                    "audio": f"https://media.example/{tag}/{i}.wav"}
+            fixture_tracks[track_id] = song
+            songs.append(song)
+        respond(songs)
 
     page.route("https://api.jamendo.com/**", catalog)
     page.goto(base)

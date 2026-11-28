@@ -53,8 +53,9 @@ jobs:
         run: |
           node --input-type=module <<'JS'
           import { findTracks } from './catalog.js';
-          const {songs} = await findTracks({tags:'happy',limit:1},{signal:AbortSignal.timeout(8000)});
-          if (!songs.length) throw Error('No playable track returned.');
+          const {songs,count} = await findTracks({tags:'happy',limit:10},{signal:AbortSignal.timeout(8000)});
+          console.log('Happy mood sample:',count,'catalogue records,',songs.length,'playable HTTPS tracks.');
+          if (!songs.length) throw Error('No playable track returned in the happy mood sample.');
           const response = await fetch(songs[0].audio,{method:'HEAD',signal:AbortSignal.timeout(8000)});
           console.log('Catalogue returned a playable record. Stream HEAD HTTP',response.status);
           if (!response.ok) process.exitCode = 1;
