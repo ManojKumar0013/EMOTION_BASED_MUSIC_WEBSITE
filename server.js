@@ -22,12 +22,11 @@ function field(body, key, length) {
   if (typeof value !== 'string' || !value.trim() || value.length > length) throw fail(400, 'Check the ' + key + ' field.');
   return value.trim();
 }
-async function readBody(req) {
+async function readBody(req, secure) {
   if (req.headers['x-nextune'] !== '1' || !/^application\/json(?:;|$)/i.test(req.headers['content-type'] || '')) throw fail(403, 'Same-origin JSON request required.');
   if (req.headers.origin) {
-    let host;
-    try { host = new URL(req.headers.origin).host; } catch {}
-    if (host !== req.headers.host) throw fail(403, 'Same-origin request required.');
+    const expected = new URL((secure ? 'https://' : 'http://') + req.headers.host).origin;
+    if (req.headers.origin !== expected) throw fail(403, 'Same-origin request required.');
   }
   let size = 0;
   const chunks = [];
@@ -64,6 +63,14 @@ export async function createServer({ database = process.env.NEXTUNE_DB || resolv
     for (const [key, bucket] of limits) if (bucket.until <= Date.now()) limits.delete(key);
     db.prepare('DELETE FROM sessions WHERE expires <= ?').run(Date.now());
   }, 600000).unref();
+  function adminPage(kind, before = Number.MAX_SAFE_INTEGER) {
+    const query = kind === 'users'
+      ? 'SELECT id,name,email,admin FROM users WHERE id < ? ORDER BY id DESC LIMIT 51'
+      : 'SELECT id,name,email,message,created FROM messages WHERE id < ? ORDER BY id DESC LIMIT 51';
+    const rows = db.prepare(query).all(before);
+    const items = rows.slice(0, 50);
+    return { items, next: rows.length > items.length ? items.at(-1).id : null };
+  }
   const profile = u => ({ id: u.id, email: u.email, name: u.name, langs: JSON.parse(u.langs), isAdmin: !!u.admin });
   const dummySalt = randomBytes(16).toString('hex');
   let hashing = 0;
@@ -87,7 +94,8 @@ export async function createServer({ database = process.env.NEXTUNE_DB || resolv
       res.end(JSON.stringify(data));
     }
     try {
-      const path = new URL(req.url, 'http://localhost').pathname;
+      const url = new URL(req.url, 'http://localhost');
+      const path = url.pathname;
       if (!path.startsWith('/api/')) {
         const file = path === '/' ? 'index.html' : path.slice(1);
         if (!['GET', 'HEAD'].includes(req.method) || !assets.has(file)) throw fail(404, 'Page not found.');
@@ -96,12 +104,19 @@ export async function createServer({ database = process.env.NEXTUNE_DB || resolv
         return res.end(req.method === 'HEAD' ? undefined : content);
       }
       const route = req.method + ' ' + path;
-      const body = req.method === 'POST' ? await readBody(req) : {};
+      const body = req.method === 'POST' ? await readBody(req, secure) : {};
       const token = (req.headers.cookie || '').split(';').map(v => v.trim()).find(v => v.startsWith(cookieName + '='))?.slice(cookieName.length + 1) || '';
       const key = digest(token);
-      const user = db.prepare('SELECT users.* FROM users JOIN sessions ON users.id=sessions.user_id WHERE token=? AND expires>?').get(key, Date.now());
+      const user = db.prepare('SELECT users.id, email, name, langs, admin, expires FROM users JOIN sessions ON users.id=sessions.user_id WHERE token=? AND expires>?').get(key, Date.now());
       const songs = () => db.prepare('SELECT data FROM songs ORDER BY rowid DESC').all().map(s => JSON.parse(s.data));
-      if (route === 'GET /api/session') return send({ user: user ? profile(user) : null, library: user ? JSON.parse(user.library) : null, songs: songs(), clientId });
+      if (req.headers['x-nextune-user'] && req.headers['x-nextune-user'] !== String(user?.id)) {
+        throw Object.assign(fail(409, 'Account changed. Reload this tab.'), { code: 'session_changed' });
+      }
+      if (route === 'GET /api/identity') return send({ id: user?.id ?? null, admin: !!user?.admin });
+      if (route === 'GET /api/session') {
+        const library = user ? JSON.parse(db.prepare('SELECT library FROM users WHERE id=?').get(user.id).library) : null;
+        return send({ user: user ? profile(user) : null, library, expiresInMs: user ? Math.max(0, user.expires - Date.now()) : null, songs: songs(), clientId });
+      }
       const ip = req.socket.remoteAddress;
       if (route === 'POST /api/signup' || route === 'POST /api/login') {
         limit('auth:' + ip, 30);
@@ -145,7 +160,8 @@ export async function createServer({ database = process.env.NEXTUNE_DB || resolv
         db.exec('BEGIN IMMEDIATE');
         try {
           const state = JSON.parse(db.prepare('SELECT library FROM users WHERE id=?').get(user.id).library);
-          try { change(state, body); } catch (e) { throw fail(400, e.message); }
+          try { change(state, body); }
+          catch (e) { throw Object.assign(fail(e.code === 'playlist_conflict' ? 409 : 400, e.message), { code: e.code }); }
           db.prepare('UPDATE users SET library=? WHERE id=?').run(JSON.stringify(state), user.id);
           db.exec('COMMIT');
           return send(state);
@@ -153,10 +169,18 @@ export async function createServer({ database = process.env.NEXTUNE_DB || resolv
       }
       if (!path.startsWith('/api/admin/')) throw fail(404, 'Unknown endpoint.');
       if (!user.admin) throw fail(403, 'Administrator access required.');
-      if (route === 'GET /api/admin/overview') return send({
-        songs: songs(), users: db.prepare('SELECT name,email,admin FROM users ORDER BY id DESC').all(),
-        messages: db.prepare('SELECT name,email,message,created FROM messages ORDER BY id DESC').all()
-      });
+      if (route === 'GET /api/admin/overview') {
+        const users = adminPage('users');
+        const messages = adminPage('messages');
+        return send({ songs: songs(), users: users.items, messages: messages.items,
+          next: { users: users.next, messages: messages.next },
+          totals: db.prepare('SELECT (SELECT count(*) FROM users) AS users, (SELECT count(*) FROM messages) AS messages').get() });
+      }
+      if (route === 'GET /api/admin/users' || route === 'GET /api/admin/messages') {
+        const cursor = Number(url.searchParams.get('before'));
+        if (!Number.isSafeInteger(cursor) || cursor <= 0) throw fail(400, 'Invalid page cursor.');
+        return send(adminPage(path.endsWith('/users') ? 'users' : 'messages', cursor));
+      }
       if (route === 'POST /api/admin/song') {
         const id = body.id ? field(body, 'id', 100) : 'custom_' + randomUUID();
         if (body.id && !db.prepare('SELECT id FROM songs WHERE id=?').get(id)) throw fail(404, 'Track no longer exists.');
@@ -172,7 +196,7 @@ export async function createServer({ database = process.env.NEXTUNE_DB || resolv
       throw fail(404, 'Unknown endpoint.');
     } catch (e) {
       if (!e.status) console.error(e);
-      send({ error: e.status ? e.message : 'Something went wrong on the server.' }, e.status || 500);
+      send({ error: e.status ? e.message : 'Something went wrong on the server.', code: e.status ? e.code : undefined }, e.status || 500);
     }
   });
   server.on('close', () => { clearInterval(sweep); db.close(); });
@@ -181,12 +205,20 @@ export async function createServer({ database = process.env.NEXTUNE_DB || resolv
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const database = process.env.NEXTUNE_DB || resolve(root, 'data/nextune.sqlite');
-  if (process.argv[2] === 'grant-admin') {
+  if (['grant-admin', 'revoke-admin'].includes(process.argv[2])) {
+    const admin = Number(process.argv[2] === 'grant-admin');
     const db = new DatabaseSync(database);
-    const result = db.prepare('UPDATE users SET admin=1 WHERE email=?').run((process.argv[3] || '').trim().toLowerCase());
-    db.close();
-    if (!result.changes) throw Error('Register the intended account first.');
-    console.log('Administrator access granted.');
+    try {
+      db.exec('PRAGMA busy_timeout=5000; BEGIN IMMEDIATE');
+      const account = db.prepare('SELECT id,admin FROM users WHERE email=?').get((process.argv[3] || '').trim().toLowerCase());
+      if (!account) throw Error('Register the intended account first.');
+      if (account.admin !== admin) {
+        db.prepare('UPDATE users SET admin=? WHERE id=?').run(admin, account.id);
+        db.prepare('DELETE FROM sessions WHERE user_id=?').run(account.id);
+      }
+      db.exec('COMMIT');
+      console.log(admin ? 'Administrator role enabled.' : 'Administrator role removed.');
+    } finally { db.close(); }
   } else {
     const server = await createServer({ database });
     const host = process.env.HOST || '127.0.0.1';

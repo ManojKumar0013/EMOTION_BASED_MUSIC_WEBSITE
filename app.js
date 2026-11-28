@@ -49,42 +49,91 @@ function toast(message) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => $('toast').classList.remove('show'), 3500);
 }
+let reloading = false;
+function reloadAccount() {
+  if (reloading) return;
+  reloading = true;
+  $('app').hidden = true;
+  $('profileDrop').classList.remove('open');
+  $('authWrap').hidden = true;
+  location.reload();
+}
 async function api(path, body) {
-  const response = await fetch('api/' + path, body === undefined ? { cache: 'no-store', signal: AbortSignal.timeout(8000) } : {
-    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Nextune': '1' },
-    body: JSON.stringify(body), signal: AbortSignal.timeout(12000)
-  });
-  if (!response.headers.get('content-type')?.includes('application/json')) throw Error('The account service is unavailable.');
-  const result = await response.json();
-  if (!response.ok) throw Error(result.error || 'Request failed. Please retry.');
+  const headers = {};
+  if (user) headers['X-Nextune-User'] = String(user.id);
+  const options = { cache: 'no-store', headers, signal: AbortSignal.timeout(body === undefined ? 8000 : 12000) };
+  if (body !== undefined) {
+    Object.assign(headers, { 'Content-Type': 'application/json', 'X-Nextune': '1' });
+    Object.assign(options, { method: 'POST', body: JSON.stringify(body) });
+  }
+  const response = await fetch('api/' + path, options);
+  const json = response.headers.get('content-type')?.includes('application/json');
+  const result = json ? await response.json() : null;
+  if (!response.ok || !json) {
+    if (user && (response.status === 401 || result?.code === 'session_changed' || (response.status === 403 && path.startsWith('admin/')))) reloadAccount();
+    throw Object.assign(Error(result?.error || 'The account service is unavailable.'), { status: response.status, code: result?.code });
+  }
   return result;
 }
 function localRead(key) {
   const value = localStorage.getItem(key);
   try { return JSON.parse(value); } catch { return null; }
 }
+function readGuest() {
+  const raw = localStorage.getItem(guestKey);
+  if (raw === null) return emptyLibrary();
+  const data = JSON.parse(raw);
+  if (!data || typeof data !== 'object' || Array.isArray(data)) throw Error('Unreadable guest library.');
+  return restore(data);
+}
+function useTemporaryLibrary() {
+  ephemeral = true;
+  $('pdEmail').textContent = $('sidebarUserEmail').textContent = 'Temporary library · this tab only';
+  toast('Browser storage is unavailable or unreadable. Changes will last for this tab only.');
+}
 function mutate(op) {
   const pending = mutations.then(async () => {
-    if (user) library = await api('library', { ...op, userId: user.id });
-    else {
-      const update = () => {
-        const state = ephemeral ? structuredClone(library) : restore(localRead(guestKey));
-        change(state, op);
-        if (!ephemeral) localStorage.setItem(guestKey, JSON.stringify(state));
-        library = state;
-      };
-      if (navigator.locks) await navigator.locks.request(guestKey, update);
-      else update();
+    try {
+      if (user) library = await api('library', { ...op, userId: user.id });
+      else await updateGuest(op);
+    } catch (e) {
+      if (e.code === 'playlist_conflict') {
+        try {
+          if (user) library = restore((await api('session')).library);
+          else if (!ephemeral) library = readGuest();
+          refreshLibrary();
+        } catch { /* Keep the draft recovery action available if refreshing also fails. */ }
+      }
+      throw e;
     }
     refreshLibrary();
+    return library;
   });
   mutations = pending.catch(e => toast(e.message));
   return pending;
 }
+
+async function updateGuest(op) {
+  const update = () => {
+    let state;
+    if (!ephemeral) {
+      try { state = readGuest(); } catch { useTemporaryLibrary(); }
+    }
+    state ??= structuredClone(library);
+    change(state, op);
+    if (!ephemeral) {
+      try { localStorage.setItem(guestKey, JSON.stringify(state)); }
+      catch { useTemporaryLibrary(); }
+    }
+    library = state;
+  };
+  if (!ephemeral && navigator.locks) await navigator.locks.request(guestKey, update);
+  else update();
+}
 window.addEventListener('storage', e => {
-  if (!user && (e.key === guestKey || e.key === null)) {
-    library = restore(localRead(guestKey));
-    refreshLibrary();
+  if (!user && !ephemeral && (e.key === guestKey || e.key === null)) {
+    try { library = readGuest(); refreshLibrary(); }
+    catch { useTemporaryLibrary(); }
   }
 });
 const isFav = id => library.favourites.some(s => s.id === id);
@@ -138,12 +187,22 @@ function showAuth(tab = 'login') {
   }
   $(tab === 'login' ? 'loginEmail' : 'signupName').focus();
 }
-function hideAuth() { $('authWrap').hidden = true; $('app').inert = false; $('avatarBtn').focus(); }
+function hideAuth() {
+  if ($('authWrap').getAttribute('aria-busy') === 'true') return;
+  for (const id of ['loginPass', 'signupPass']) {
+    $(id).value = '';
+    $(id).type = 'password';
+  }
+  $('authWrap').hidden = true;
+  $('app').inert = false;
+  $('avatarBtn').focus();
+}
 async function authenticate(tab) {
-  const form = $(tab + 'Form');
-  const submit = form.querySelector('[type=submit]');
+  if ($('authWrap').getAttribute('aria-busy') === 'true') return;
+  const controls = all('#authWrap button');
+  $('authWrap').setAttribute('aria-busy', 'true');
+  for (const control of controls) control.disabled = true;
   const error = $(tab + 'Err');
-  submit.disabled = true;
   error.hidden = true;
   try {
     await mutations;
@@ -151,7 +210,12 @@ async function authenticate(tab) {
       name: $('signupName').value.trim(), langs: all('[data-lang].on').map(el => el.dataset.lang) });
     accountEvents?.postMessage('changed');
     location.reload();
-  } catch (e) { error.hidden = false; error.textContent = e.message; submit.disabled = false; }
+  } catch (e) {
+    error.hidden = false;
+    error.textContent = e.message;
+    $('authWrap').setAttribute('aria-busy', 'false');
+    for (const control of controls) control.disabled = false;
+  }
 }
 async function accountAction() {
   if (!user) return showAuth();
@@ -558,8 +622,9 @@ async function buildMix() {
     if (settings.language) params.lang = settings.language;
     const { songs } = await findTracks(params, { clientId, signal: AbortSignal.any([task.signal,AbortSignal.timeout(12000)]) });
     if (task.signal.aborted) return;
-    draft = songs.length ? { ...settings, data: songs, id: crypto.randomUUID() } : null;
+    draft = songs.length ? { ...settings, data: songs, id: crypto.randomUUID(), revision: null } : null;
     $('builderStatus').textContent = songs.length ? songs.length + ' tracks in your mix.' : 'No matches. Try another language or energy level.';
+    $('copyMix').hidden = true;
     renderDraft();
   } catch {
     if (!task.signal.aborted) $('builderStatus').textContent = 'Could not build your mix. Try again.';
@@ -576,6 +641,8 @@ function renderSaved() {
     actions.append(button('Load','Load ' + entry.name, () => {
       invalidateBuild();
       draft = structuredClone(entry);
+      draft.revision ??= 0;
+      $('copyMix').hidden = true;
       $('builderName').value = entry.name;
       $('builderMood').value = entry.mood;
       $('builderLang').value = entry.language;
@@ -583,13 +650,46 @@ function renderSaved() {
       $('builderCount').value = Math.max(5,entry.data.length);
       renderDraft();
     }), button('Delete','Delete ' + entry.name, () => {
-      if (confirm('Delete this saved playlist?')) mutate({ type:'delete-playlist',id:entry.id }).catch(() => {});
+      if (confirm('Delete this saved playlist?')) mutate({ type:'delete-playlist',id:entry.id,expectedRevision:entry.revision ?? 0 }).catch(() => {});
     }));
     row.append(info,actions);
     return row;
   }));
   if (!library.playlists.length) $('savedList').textContent = 'Your saved playlists will appear here.';
 }
+async function saveDraft(asCopy = false) {
+  if (!draft?.data.length || $('saveMix').disabled) return;
+  const original = draft;
+  const originalName = draft.name;
+  const entry = structuredClone(draft);
+  if (asCopy) {
+    entry.id = crypto.randomUUID();
+    entry.name = entry.name.slice(0, 33) + ' (copy)';
+    entry.revision = null;
+  }
+  $('saveMix').disabled = $('copyMix').disabled = true;
+  try {
+    const updated = await mutate({ type: 'save-playlist', playlist: entry, expectedRevision: entry.revision });
+    if (draft === original) {
+      const saved = updated.playlists.find(p => p.id === entry.id);
+      draft.id = saved.id;
+      draft.revision = saved.revision;
+      if (asCopy && draft.name === originalName) {
+        draft.name = saved.name;
+        $('builderName').value = saved.name;
+        renderDraft();
+      }
+      $('copyMix').hidden = true;
+      $('builderStatus').textContent = 'Playlist saved.';
+    }
+  } catch (e) {
+    if (draft === original) {
+      $('builderStatus').textContent = e.message;
+      if (e.code === 'playlist_conflict') $('copyMix').hidden = false;
+    }
+  } finally { $('saveMix').disabled = $('copyMix').disabled = false; }
+}
+
 async function submitContact() {
   const btn = document.querySelector('[data-action=submitContact]');
   btn.disabled = true;
@@ -617,10 +717,39 @@ async function editCatalog(removeId) {
   await refreshAdmin();
   if (feed.tag) fetchFeed(false);
 }
+let adminPages;
+const adminLists = {
+  users: { list: 'adminUserList', more: 'moreUsers', empty: 'No users.', row: u => node('p','admin-row',u.name + ' · ' + u.email + (u.admin ? ' · Admin' : '')) },
+  messages: { list: 'adminInbox', more: 'moreMessages', empty: 'No messages yet.', row: m => node('p','card-text',m.name + ' · ' + m.email + '\n' + m.message) }
+};
+function renderAdminPage(kind, items, next, append = false) {
+  const { list, more, empty, row } = adminLists[kind];
+  if (!append) $(list).replaceChildren();
+  $(list).append(...items.map(row));
+  if (!$(list).childElementCount) $(list).textContent = empty;
+  adminPages[kind] = next;
+  $(more).hidden = !next;
+  $(more).disabled = false;
+}
+async function moreAdmin(kind) {
+  const view = adminPages;
+  const cursor = view?.[kind];
+  const btn = $(adminLists[kind].more);
+  if (!cursor || btn.disabled) return;
+  btn.disabled = true;
+  try {
+    const data = await api('admin/' + kind + '?before=' + cursor);
+    if (view === adminPages) renderAdminPage(kind, data.items, data.next, true);
+  } catch (e) { toast(e.message); }
+  finally { if (view === adminPages) btn.disabled = false; }
+}
 async function refreshAdmin() {
   if (!user?.isAdmin) return;
+  const view = adminPages = {};
+  for (const { more } of Object.values(adminLists)) $(more).hidden = true;
   try {
     const data = await api('admin/overview');
+    if (view !== adminPages) return;
     customSongs = tracks(data.songs);
     $('adminSongList').replaceChildren(...customSongs.map(song => {
       const row = node('div','admin-row');
@@ -630,10 +759,8 @@ async function refreshAdmin() {
       return row;
     }));
     if (!customSongs.length) $('adminSongList').textContent = 'No custom tracks yet.';
-    $('adminUserList').replaceChildren(...data.users.map(u => node('p','admin-row',u.name + ' · ' + u.email + (u.admin ? ' · Admin' : ''))));
-    $('adminSiteStats').textContent = data.users.length + ' users · ' + customSongs.length + ' custom tracks · ' + data.messages.length + ' messages';
-    $('adminInbox').replaceChildren(...data.messages.map(m => node('p','card-text',m.name + ' · ' + m.email + '\n' + m.message)));
-    if (!data.messages.length) $('adminInbox').textContent = 'No messages yet.';
+    for (const kind of Object.keys(adminLists)) renderAdminPage(kind, data[kind], data.next[kind]);
+    $('adminSiteStats').textContent = data.totals.users + ' users · ' + customSongs.length + ' custom tracks · ' + data.totals.messages + ' messages';
   } catch (e) { toast(e.message); }
 }
 const actions = {
@@ -733,7 +860,7 @@ async function offerImport() {
         old.favourites.push(...result.songs);
       }
       const importState = () => {
-        const current = restore(localRead(guestKey));
+        const current = readGuest();
         if (current.legacyImported) throw Error('This browser has already imported its earlier library.');
         const earlier = restore(old);
         const state = restore({
@@ -756,29 +883,62 @@ async function offerImport() {
   },'btn btn-outline mt-12');
   $('page-dashboard').prepend(btn);
 }
+function serviceChoice() {
+  const status = $('startup');
+  status.replaceChildren('Unable to reach your account. Guest listening uses this browser’s separate library. ');
+  return new Promise(resolve => {
+    status.append(button('Retry', 'Retry account connection', () => resolve('retry')),
+      button('Continue as guest', 'Continue as guest', () => resolve('guest')));
+  });
+}
 async function init() {
-  try {
-    const session = await api('session');
-    onlineAccounts = true;
-    user = session.user;
-    clientId = session.clientId;
-    customSongs = tracks(session.songs);
-    if (user) library = restore(session.library);
-  } catch { /* Static deployments support guest listening. */ }
+  let expiresInMs;
+  while (true) {
+    try {
+      const session = await api('session');
+      if (!session || !Object.hasOwn(session, 'user') || !Array.isArray(session.songs)) throw Error('Unexpected session response.');
+      onlineAccounts = true;
+      user = session.user;
+      clientId = session.clientId;
+      expiresInMs = session.expiresInMs;
+      customSongs = tracks(session.songs);
+      if (user) library = restore(session.library);
+      break;
+    } catch (e) {
+      if (e.status === 404 || e.status === 405 || await serviceChoice() === 'guest') break;
+      $('startup').textContent = 'Opening NexTune…';
+    }
+  }
+  if (onlineAccounts) {
+    let checking = false;
+    async function checkIdentity() {
+      if (document.hidden || checking || reloading) return;
+      checking = true;
+      try {
+        const identity = await api('identity');
+        if (identity.id !== (user?.id ?? null) || identity.admin !== !!user?.isAdmin) reloadAccount();
+      } catch { /* api handles a confirmed change. Offline tabs check again on return. */ }
+      finally { checking = false; }
+    }
+    document.addEventListener('visibilitychange', checkIdentity);
+    window.addEventListener('focus', checkIdentity);
+    window.addEventListener('pageshow', event => { if (event.persisted) checkIdentity(); });
+    if (user && Number.isFinite(expiresInMs)) setTimeout(reloadAccount, expiresInMs);
+  }
   if (!user) {
     try {
-      library = restore(localRead(guestKey));
+      library = readGuest();
       localStorage.setItem('nextune.storage-probe','1');
       localStorage.removeItem('nextune.storage-probe');
       await offerImport();
     }
-    catch { ephemeral = true; toast('Browser storage is unavailable. This session will stay in memory.'); }
+    catch { useTemporaryLibrary(); }
   }
   $('startup').hidden = true;
   $('app').hidden = false;
   $('authWrap').hidden = true;
   $('pdName').textContent = user?.name || 'Guest listener';
-  $('pdEmail').textContent = $('sidebarUserEmail').textContent = user?.email || 'Library on this browser';
+  $('pdEmail').textContent = $('sidebarUserEmail').textContent = user?.email || (ephemeral ? 'Temporary library · this tab only' : 'Library on this browser');
   $('avatarBtn').textContent = $('pdAvatar').textContent = user?.name.slice(0,1).toUpperCase() || '♫';
   for (const id of ['adminMenuItem','snav-admin','sidebarAdminLbl']) $(id).hidden = !user?.isAdmin;
   all('[data-action=doLogout]').forEach(b => { b.hidden = !onlineAccounts; b.textContent = user ? 'Sign out' : 'Sign in / Create account'; });
@@ -806,9 +966,9 @@ async function init() {
   $('builderForm').addEventListener('input',invalidateBuild);
   $('builderName').addEventListener('input',() => { if (draft) { draft.name = $('builderName').value.trim() || 'My ' + moodName(draft.mood) + ' mix'; renderDraft(); } });
   $('builderForm').addEventListener('submit',e => { e.preventDefault(); buildMix(); });
-  $('saveMix').addEventListener('click',async () => {
-    try { await mutate({type:'save-playlist',playlist:structuredClone(draft)}); toast('Playlist saved.'); } catch {}
-  });
+  $('saveMix').addEventListener('click', () => saveDraft());
+  $('copyMix').addEventListener('click', () => saveDraft(true));
+  for (const [kind, { more }] of Object.entries(adminLists)) $(more).addEventListener('click', () => moreAdmin(kind));
   $('shuffleMix').addEventListener('click',() => {
     for (let i=draft.data.length-1; i>0; i--) {
       const j = Math.floor(Math.random()*(i+1));
@@ -827,4 +987,9 @@ async function init() {
   setInterval(showGreeting,60000);
   navTo('home');
 }
-init().catch(e => { $('startup').hidden = true; $('app').hidden = false; toast('Unable to start NexTune. Reload to retry.'); console.error(e); });
+init().catch(e => {
+  $('app').hidden = true;
+  $('startup').hidden = false;
+  $('startup').replaceChildren('NexTune could not start. ', button('Reload', 'Reload NexTune', () => location.reload()));
+  console.error(e);
+});

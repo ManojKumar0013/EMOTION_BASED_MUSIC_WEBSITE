@@ -45,3 +45,22 @@ test('catalogue distinguishes upstream failure from an empty page',async t => {
   t.mock.method(globalThis,'fetch',async () => Response.json({headers:{status:'failed'},results:[]}));
   await assert.rejects(findTracks({search:'jazz'}));
 });
+
+test('legacy playlist revisions start at zero and a deleted mix stays deleted after a stale save', () => {
+  const old = {id:'old',name:'Earlier mix',data:[sample]};
+  const state = restore({playlists:[old]});
+  assert.equal(state.playlists[0].revision,0);
+  change(state,{type:'save-playlist',playlist:old,expectedRevision:0});
+  change(state,{type:'delete-playlist',id:old.id,expectedRevision:1});
+  assert.throws(() => change(state,{type:'save-playlist',playlist:old,expectedRevision:1}), {code:'playlist_conflict'});
+  assert.deepEqual(state.playlists,[]);
+});
+
+test('restoration accepts numeric IDs and drops malformed scalar values without losing valid tracks', () => {
+  const state = restore({ recent:[{...sample,id:{}},sample], moods:[{mood:['joy'],ts:1}], playlists:[
+    {id:'older',name:'Mix',data:[sample],energy:'3'}, {id:'other',name:'Other',data:[sample],energy:'length'}
+  ]});
+  assert.deepEqual(state.recent.map(s => s.id),['1']);
+  assert.deepEqual(state.moods,[]);
+  assert.deepEqual(state.playlists.map(p => p.energy),[3,3]);
+});
