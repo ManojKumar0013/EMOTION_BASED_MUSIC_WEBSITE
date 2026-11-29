@@ -1,0 +1,59 @@
+.listening-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.48fr) minmax(290px, .85fr);
+  grid-template-areas: "greeting player" "moods player";
+  align-items: center;
+  gap: 12px clamp(24px, 4vw, 64px);
+}
+.listening-layout .hello-block { grid-area:greeting; margin:0; align-self:end; }
+.mood-picker { grid-area:moods; align-self:start; min-width:0; }
+.mood-picker .emotion-grid { grid-template-columns:repeat(4,minmax(0,1fr)); }
+.listening-card {
+  grid-area:player; width:min(100%,395px); justify-self:center;
+  padding:clamp(20px,2.1vw,32px); border-radius:22px;
+  color:#322d41; background:linear-gradient(145deg,#f6f2e9,#e5def1);
+  box-shadow:0 25px 55px -37px #110a19;
+}
+.listening-heading, .card-progress > div, .card-transport { display:flex; align-items:center; justify-content:space-between; }
+.listening-heading { margin-bottom:18px; }
+.listening-heading h2 { font:700 13px/1.2 var(--font-body); color:#51465e; letter-spacing:.02em; }
+#cardPosition, .card-progress span { color:#61586b; font:500 11px/1.5 var(--font-mono,monospace); font-variant-numeric:tabular-nums; }
+.card-face { display:grid; grid-template-columns:minmax(0,1fr) 44px; gap:16px; align-items:center; }
+.card-sleeve {
+  position:relative; isolation:isolate; overflow:hidden; aspect-ratio:1; border-radius:12px;
+  background:repeating-radial-gradient(circle at 50% 48%,#463954 0 3px,#51435e 4px 5px);
+  box-shadow:0 16px 21px -12px #402f55a6;
+}
+.card-sleeve::before { content:""; position:absolute; inset:33%; border-radius:50%; background:radial-gradient(circle,#302a39 0 5%,#cfb4c2 6% 100%); }
+.card-sleeve img { position:relative; width:100%; height:100%; object-fit:cover; display:block; }
+.card-tools { display:grid; gap:10px; }
+.card-tools a, .listening-card button {
+  display:inline-grid; place-items:center; padding:0; width:44px; height:44px; border-radius:50%;
+  border:1px solid #cbc3d1; color:#463b54; background:transparent; cursor:pointer;
+}
+.listening-card svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linejoin:round; stroke-linecap:round; }
+.card-tools a:hover, .listening-card button:enabled:hover { background:#d9d1e3; }
+#cardFavourite[aria-pressed=true] { color:#923656; background:#f2dce4; }
+#cardFavourite[aria-pressed=true] svg { fill:currentColor; }
+.card-metadata { min-width:0; margin:21px 0 12px; overflow-wrap:anywhere; }
+.card-metadata h3 { color:#2b2336; font:700 clamp(25px,2.65vw,39px)/1.12 var(--font-head); letter-spacing:-.04em; }
+.card-metadata p { color:#5b5166; margin-top:4px; font-size:14px; }
+.card-progress input { width:100%; height:20px; accent-color:#745490; cursor:pointer; }
+.card-progress > div { margin-top:0; }
+.card-transport { justify-content:center; gap:17px; margin-top:6px; }
+.card-transport svg { fill:currentColor; }
+#cardPlay { width:56px; height:56px; background:#493959; color:#fff; border:0; }
+#cardPlay:hover { background:#5f4677; }
+#cardPlay .pause-icon, #cardPlay.is-playing .play-icon { display:none; }
+#cardPlay.is-playing .pause-icon { display:block; }
+.listening-card :focus-visible { outline:3px solid #804ca0; outline-offset:3px; }
+@media(max-width:800px) {
+  .listening-layout { grid-template-columns:minmax(0,1fr); grid-template-areas:"greeting" "player" "moods"; gap:18px; }
+  .listening-card { width:min(100%,470px); }
+  .card-face { grid-template-columns:minmax(0,1fr) 44px; }
+  .card-sleeve { width:min(100%,205px); }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .card-sleeve img { animation:nt-sleeve-in .38s ease-out; }
+  @keyframes nt-sleeve-in { from { opacity:.3; transform:translateX(-5%) scale(1.06); } }
+}

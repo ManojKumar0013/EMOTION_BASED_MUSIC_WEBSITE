@@ -4,10 +4,11 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="description" content="Discover independent music by mood, build playlists and save your favourite tracks with NexTune."/>
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https:; media-src https:; connect-src 'self' https://api.jamendo.com; base-uri 'none'; form-action 'self'"/>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https:; media-src 'self' https:; connect-src 'self' https://api.jamendo.com; base-uri 'none'; form-action 'self'"/>
   <title>NexTune — Emotion Based Music Recommendation</title>
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=Nunito:wght@300;400;500;600;700;800;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet"/>
   <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="player-card.css" />
 </head>
 <body>
 <noscript>NexTune needs JavaScript to search and play music.</noscript>
@@ -220,6 +221,7 @@
       <section class="page active" id="page-home" aria-label="Home">
 
         
+        <div class="listening-layout">
         <div class="hello-block">
           <p  class="hello-time" id="timeLabel">Good morning</p>
           <h1 class="hello-name" id="helloName">Hey there 👋</h1>
@@ -227,6 +229,44 @@
         </div>
 
         
+        <section class="listening-card" aria-label="Music player card">
+          <header class="listening-heading">
+            <h2>Now playing</h2>
+            <span id="cardPosition" aria-label="Track position"></span>
+          </header>
+          <div class="card-face">
+            <div class="card-sleeve" id="cardSleeve">
+              <img id="cardArt" alt="" src="media/afterglow.webp" width="580" height="580">
+            </div>
+            <div class="card-tools">
+              <button type="button" id="cardFavourite" aria-label="Add to favourites" aria-pressed="false">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20 4.4 12.7C-1 7.3 6.1.6 12 6.9c5.9-6.3 13 .4 7.6 5.8Z"/></svg>
+              </button>
+              <a id="cardSource" href="media/afterglow.mp3" target="_blank" rel="noopener noreferrer" aria-label="Open track source">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 14 4-4m-5 1-2 2a3.5 3.5 0 0 0 5 5l2-2m1-3 2-2a3.5 3.5 0 0 0-5-5l-2 2"/></svg>
+              </a>
+            </div>
+          </div>
+          <div class="card-metadata">
+            <h3 id="cardTitle">Afterglow</h3><p id="cardArtist">NexTune Studio</p>
+          </div>
+          <div class="card-progress">
+            <input id="cardSeek" type="range" min="0" max="100" step="0.1" value="0" disabled aria-label="Seek current track">
+            <div><span id="cardElapsed">0:00</span><span id="cardDuration">0:22</span></div>
+          </div>
+          <div class="card-transport">
+            <button type="button" id="cardPrev" aria-label="Previous track">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14m14-14L8 12l11 7Z"/></svg>
+            </button>
+            <button type="button" id="cardPlay" aria-label="Play track">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path class="play-icon" d="m8 5 11 7-11 7Z"/><path class="pause-icon" d="M7 5h3v14H7zm7 0h3v14h-3z"/></svg>
+            </button>
+            <button type="button" id="cardNext" aria-label="Next track">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5v14M5 5l11 7-11 7Z"/></svg>
+            </button>
+          </div>
+        </section>
+        <div class="mood-picker">
         <div class="section-hdr">
           <h2 class="section-title">Choose Your Mood</h2>
 
@@ -307,6 +347,9 @@
             <span class="emo-sub">Romantic</span>
           </button>
 
+        </div>
+
+        </div>
         </div>
 
         <section id="presetSection" aria-labelledby="presetTitle">

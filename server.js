@@ -15,10 +15,10 @@ import { emptyLibrary, hasMood, httpsUrl, track, LANGUAGES } from './core.js';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const derive = promisify(scrypt);
-const types = { html: 'text/html', js: 'text/javascript', css: 'text/css' };
+const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', mp3:'audio/mpeg', webp:'image/webp' };
 const assets = new Set(publicAssets);
 const sessionAge = 604800;
-const csp = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https:; media-src https:; connect-src 'self' https://api.jamendo.com; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
+const csp = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https:; media-src 'self' https:; connect-src 'self' https://api.jamendo.com; base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
 function field(body, key, length) {
   const value = body[key];
   if (typeof value !== 'string' || !value.trim() || value.length > length) throw fail(400, 'Check the ' + key + ' field.');
@@ -124,7 +124,24 @@ export async function createApplication({ connectionString, serverless = false, 
         const file = path === '/' ? 'index.html' : path.slice(1);
         if (!['GET', 'HEAD'].includes(req.method) || !assets.has(file)) throw fail(404, 'Page not found.');
         const content = await readFile(resolve(root, file));
-        res.writeHead(200, { 'Content-Type': types[file.split('.').pop()] + '; charset=utf-8' });
+        const mime = types[file.split('.').pop()];
+        res.setHeader('Content-Type',mime.startsWith('text/') ? mime+'; charset=utf-8' : mime);
+        if (mime === 'audio/mpeg') {
+          res.setHeader('Accept-Ranges','bytes');
+          const range = req.headers.range;
+          if (range) {
+            const match = /^bytes=(\d*)-(\d*)$/.exec(range);
+            const start = match?.[1] ? Number(match[1]) : Math.max(0,content.length-Number(match?.[2]));
+            const end = match?.[1] && match[2] ? Math.min(content.length-1,Number(match[2])) : content.length-1;
+            if (!match || (!match[1] && !match[2]) || start>end) {
+              res.writeHead(416,{'Content-Range':'bytes */'+content.length});
+              return res.end();
+            }
+            res.writeHead(206,{'Content-Range':'bytes '+start+'-'+end+'/'+content.length,'Content-Length':end-start+1});
+            return res.end(req.method === 'HEAD' ? undefined : content.subarray(start,end+1));
+          }
+        }
+        res.writeHead(200,{'Content-Length':content.length});
         return res.end(req.method === 'HEAD' ? undefined : content);
       }
       if (serverless && Date.now()-lastCleanup > 600000) {

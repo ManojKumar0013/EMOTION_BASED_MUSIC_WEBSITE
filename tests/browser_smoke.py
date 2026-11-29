@@ -5,6 +5,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 import os
+import shutil
 import socket
 import subprocess
 import tempfile
@@ -117,6 +118,10 @@ def run(base, browser, env):
     page.locator("#songGrid .song-play-btn").first.click()
     expect(page.locator("#playBtn")).to_have_attribute("aria-label", "Pause")
     expect(page.locator("#playerTitle")).to_have_text("happy 0")
+    expect(page.locator("#cardTitle")).to_have_text("happy 0")
+    expect(page.locator("#cardFavourite")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#cardArt")).to_be_hidden()
+    expect(page.locator("#cardSource")).to_have_attribute("href", "https://www.jamendo.com/track/" + fixture_ids[("happy", 0)])
     nav("recent")
     expect(page.locator("#recentList article")).to_have_count(1)
     nav("home")
@@ -428,6 +433,25 @@ def run(base, browser, env):
     context.close()
 
 
+def seek_bundled_audio(base, browser):
+    page = browser.new_page()
+    page.route("https://fonts.**/*", lambda r: r.abort())
+    page.goto(base)
+    page.locator("#cardPlay").click()
+    expect(page.locator("#cardPlay")).to_have_attribute("aria-label", "Pause track")
+    page.locator("#cardPlay").click()
+    expect(page.locator("#playBtn")).to_have_attribute("aria-label", "Play")
+    slider = page.locator("#cardSeek")
+    expect(slider).to_be_enabled()
+    bounds = slider.bounding_box()
+    slider.click(position={"x": bounds["width"] / 2, "y": bounds["height"] / 2})
+    page.wait_for_function("Math.abs(Number(document.querySelector('#seekBar').value) - 50) < 2")
+    expect(page.locator("#cardElapsed")).to_have_text("0:11")
+    slider.press("Home")
+    expect(page.locator("#seekCurrent")).to_have_text("0:00")
+    page.close()
+
+
 def static_project_pages(browser):
     class QuietStatic(SimpleHTTPRequestHandler):
         def log_message(self, *args):
@@ -436,10 +460,8 @@ def static_project_pages(browser):
     # Serve only the public assets, inside a project subdirectory like GitHub Pages.
     with tempfile.TemporaryDirectory() as tmp:
         site = Path(tmp) / "nextune"
-        site.mkdir()
-        for asset in ("index.html", "login.html", "signup.html", "style.css", "account-panel.css", "api.js", "account.js",
-                      "app.js", "core.js", "catalog.js", "manage.html", "manage.js"):
-            (site / asset).write_bytes((ROOT / asset).read_bytes())
+        subprocess.run(["node", "scripts/build-public.js"], cwd=ROOT, check=True)
+        shutil.copytree(ROOT / "dist", site)
         handler = partial(QuietStatic, directory=tmp)
         with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
             worker = Thread(target=server.serve_forever, daemon=True)
@@ -450,6 +472,24 @@ def static_project_pages(browser):
                 page.route("https://fonts.**/*", lambda r: r.abort())
                 page.goto(base)
                 expect(page.locator(".hello-block a")).to_have_count(0)
+                expect(page.locator("#cardTitle")).to_have_text("Afterglow")
+                expect(page.locator("#cardPrev")).to_be_disabled()
+                page.locator("#cardPlay").click()
+                expect(page.locator("#cardPlay")).to_have_attribute("aria-label", "Pause track")
+                expect(page.locator("#playerTitle")).to_have_text("Afterglow")
+                page.locator("#cardPlay").click()
+                expect(page.locator("#playBtn")).to_have_attribute("aria-label", "Play")
+                expect(page.locator("#cardSeek")).to_be_enabled()
+                page.locator("#cardNext").click()
+                expect(page.locator("#cardTitle")).to_have_text("Night Tide")
+                expect(page.locator("#cardNext")).to_be_disabled()
+                page.locator("#cardFavourite").click()
+                expect(page.locator("#playerFavBtn")).to_have_attribute("aria-pressed", "true")
+                page.locator("#cardPrev").click()
+                expect(page.locator("#cardTitle")).to_have_text("Afterglow")
+                page.locator("[data-action=stopAudio]").click()
+                expect(page.locator("#cardSeek")).to_be_disabled()
+                assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
                 page.locator("#avatarBtn").click()
                 page.locator("#profileDrop").get_by_role("link", name="Log in").click()
                 expect(page).to_have_url(base + "login.html")
@@ -504,6 +544,7 @@ target.rename(target.with_suffix('.eml'))
                 else:
                     browser = pw.firefox.launch()
                 run(base, browser, env)
+                seek_bundled_audio(base, browser)
                 static_project_pages(browser)
                 browser.close()
             print(f"{engine}: desktop, mobile, static subpath, server accounts, library and playback passed.")

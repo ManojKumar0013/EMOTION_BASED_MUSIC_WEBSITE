@@ -4,6 +4,14 @@ export const SPEEDS = ['', 'verylow', 'low', 'medium', 'high', 'veryhigh'];
 export const hasMood = mood => typeof mood === 'string' && Object.hasOwn(MOODS, mood);
 export const emptyLibrary = () => ({ favourites: [], recent: [], moods: [], plays: 0, playlists: [] });
 
+// Stable IDs keep bundled recordings portable across localhost, Pages and Vercel.
+export const starterTracks = [
+  {id:'nextune-afterglow', name:'Afterglow', artist:'NexTune Studio', mood:'joy',
+    audio:'media/afterglow.mp3', image:'media/afterglow.webp', duration:22.83},
+  {id:'nextune-night-tide', name:'Night Tide', artist:'NexTune Studio', mood:'calm',
+    audio:'media/night-tide.mp3', image:'media/night-tide.webp', duration:26.76}
+];
+
 export function httpsUrl(value) {
   if (typeof value !== 'string') return '';
   try {
@@ -20,6 +28,8 @@ function identifier(value) {
 export function track(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const id = identifier(raw.id);
+  const bundled = starterTracks.find(song => song.id === id);
+  if (bundled) return {...bundled};
   const audio = httpsUrl(raw.audio);
   if (!id || id.length > 100 || !audio || typeof raw.name !== 'string' || !raw.name.trim()) return null;
   const artist = [raw.artist_name, raw.artist].find(value => typeof value === 'string' && value.trim());
