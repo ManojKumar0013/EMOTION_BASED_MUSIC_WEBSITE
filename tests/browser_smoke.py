@@ -72,10 +72,13 @@ def run(base, browser, env):
                     refreshed.append(track)
             respond(refreshed)
             return
-        tag = params.get("tags", params.get("search", ["track"]))[0]
+        tag = params.get("tags", params.get("fuzzytags", params.get("search", ["track"])))[0]
+        if tag in ("energetic", "grunge", "alternative rock punk"):
+            respond([])
+            return
         off = int(params.get("offset", ["0"])[0])
         count = int(params["limit"][0]) if off == 0 else 1
-        if tag == "sad":
+        if tag == "sad" and sum(req.get("tags") == ["sad"] for req in calls) < 3:
             route.fulfill(status=503, body="unavailable", headers={"Access-Control-Allow-Origin": "*"})
             return
         songs = []
@@ -429,8 +432,43 @@ def run(base, browser, env):
     reset_page.get_by_role("button", name="Delete account permanently").click()
     expect(reset_page.locator("#helloName")).to_contain_text("What are you")
     visitor.close()
+    page.goto(base)
+    check_discovery(page)
     assert not errors, errors
     context.close()
+
+
+def check_discovery(page):
+    page.locator("button[data-mood=angry]").click()
+    expect(page.locator("#feedStatus")).to_contain_text("related")
+    expect(page.locator("#songGrid article")).to_have_count(20)
+    page.locator("#playFeed").click()
+    expect(page.locator("#playerTitle")).to_have_text("rock metal punk 0")
+    page.locator("#loadMore").click()
+    expect(page.locator("#songGrid article")).to_have_count(21)
+    original_order = page.locator("#songGrid .song-name").all_text_contents()
+    page.locator("#shuffleFeed").click()
+    expect(page.locator("#cardPosition")).to_have_text("1 / 21")
+    assert page.locator("#playerTitle").inner_text() in original_order
+    assert page.locator("#songGrid .song-name").all_text_contents() == original_order
+    page.locator("button[data-mood=disgust]").click()
+    expect(page.locator("#studioPicks")).to_be_visible()
+    expect(page.locator("#studioGrid .song-name").first).to_have_text("Redline")
+    expect(page.locator("#streamLabel")).to_be_hidden()
+    page.get_by_role("button",name="Play Redline",exact=True).click()
+    expect(page.locator("#cardPlay")).to_have_attribute("aria-label","Pause track")
+    expect(page.locator("#cardTitle")).to_have_text("Redline")
+    page.get_by_role("button",name="Browse all music").click()
+    expect(page.locator("#songSectionTitle")).to_have_text("All music")
+    expect(page.locator("#songGrid article")).to_have_count(20)
+    expect(page.locator("#cardTitle")).to_have_text("Redline")
+    page.locator("button[data-mood=sad]").click()
+    expect(page.locator("#studioPicks")).to_be_visible()
+    expect(page.locator("#studioGrid .song-name").first).to_have_text("Night Tide")
+    page.get_by_role("button",name="Retry loading tracks").click()
+    expect(page.locator("#songGrid .song-name").first).to_have_text("sad 0")
+    expect(page.locator("#studioPicks")).to_be_hidden()
+    expect(page.locator("#cardTitle")).to_have_text("Redline")
 
 
 def seek_bundled_audio(base, browser):
@@ -482,7 +520,7 @@ def static_project_pages(browser):
                 expect(page.locator("#cardSeek")).to_be_enabled()
                 page.locator("#cardNext").click()
                 expect(page.locator("#cardTitle")).to_have_text("Night Tide")
-                expect(page.locator("#cardNext")).to_be_disabled()
+                expect(page.locator("#cardNext")).to_be_enabled()
                 page.locator("#cardFavourite").click()
                 expect(page.locator("#playerFavBtn")).to_have_attribute("aria-pressed", "true")
                 page.locator("#cardPrev").click()

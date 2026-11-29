@@ -16,7 +16,7 @@ npm start
 
 Open [localhost:8000](http://localhost:8000). The local edition uses Node's built-in SQLite, HTTP and cryptography modules. PostgreSQL deployments use the pg driver installed by npm ci. Guests can open the profile menu and choose **Log in** or **Sign up**. The dedicated pages are [login.html](http://localhost:8000/login.html) and [signup.html](http://localhost:8000/signup.html). Signed-in visitors who open either page return to the player. Signed-in libraries use the same database as the account. Guest favourites, recent activity, mood sessions and playlists stay in the current browser. If guest storage is full, blocked or unreadable, the profile shows a temporary library for the current tab. Earlier stored data stays on the device.
 
-For a static guest site, run `npm run build` and publish the contents of `dist/`, including the media directory. The guest player includes discovery, two original starter instrumentals, streaming, saved mixes and analytics. Accounts, shared custom tracks and the feedback inbox require the server edition.
+For a static guest site, run `npm run build` and publish the contents of `dist/`, including the media directory. The guest player includes discovery, three original starter instrumentals, streaming, saved mixes and analytics. Accounts, shared custom tracks and the feedback inbox require the server edition.
 
 ## Deploy accounts on Vercel with Neon
 
@@ -38,9 +38,9 @@ Signup and login work without email delivery. Verification and password recovery
 
 ## Listening and playlists
 
-The **Now playing** card on Home opens with two bundled NexTune Studio instrumentals, *Afterglow* and *Night Tide*. Press Play to listen immediately or pick a mood, search result or playlist track. The card and bottom player share the same queue, play position and favourite state. The source button opens the Jamendo track page or the recording for bundled and custom tracks. Cover transitions respect reduced motion.
+The **Now playing** card on Home opens with three bundled NexTune Studio instrumentals, *Afterglow*, *Night Tide* and *Redline*. Press Play to listen immediately or pick a mood, search result or playlist track. The card and bottom player share the same queue, play position and favourite state. The source button opens the Jamendo track page or the recording for bundled and custom tracks. Cover transitions respect reduced motion.
 
-- Choose a mood, browse a preset or search by track or artist. The genre filter and pagination apply to the current feed. Switching feeds leaves the playing queue intact.
+- Choose a mood, browse a preset or search by track or artist. Empty exact searches also check related tags, or other tracks in the selected genre. When no stream is available, the Studio section offers recordings served by NexTune. After an empty mood search, **Browse all music** opens the full Jamendo catalogue. **Play all** starts the visible tracks in order. **Shuffle** plays them in a new order and keeps the original list on screen. The genre filter and pagination apply to the current feed. Switching feeds leaves the playing queue intact.
 - Use the heart next to any track to save it before playing. Favourites retain the track details across reloads. Recently Played records a track when audio starts.
 - In **Playlist Builder**, select 5–30 tracks, a lyrics language and an energy level. Availability depends on the catalogue. Preview, reorder by shuffling, remove tracks, rename the mix and save it. Opening a mix in two tabs or on two devices is supported. If one copy changes or is deleted, saving the older draft offers **Save as a copy** and preserves the latest saved version. A library holds ten mixes, 500 favourites, the last 30 distinct tracks played and 2,000 mood selections.
 - The analytics chart covers the past seven days. Dashboard mood counts cover retained selections.

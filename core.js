@@ -9,7 +9,9 @@ export const starterTracks = [
   {id:'nextune-afterglow', name:'Afterglow', artist:'NexTune Studio', mood:'joy',
     audio:'media/afterglow.mp3', image:'media/afterglow.webp', duration:22.83},
   {id:'nextune-night-tide', name:'Night Tide', artist:'NexTune Studio', mood:'calm',
-    audio:'media/night-tide.mp3', image:'media/night-tide.webp', duration:26.76}
+    audio:'media/night-tide.mp3', image:'media/night-tide.webp', duration:26.76},
+  {id:'nextune-redline', name:'Redline', artist:'NexTune Studio', mood:'angry',
+    audio:'media/redline.mp3', image:'media/redline.webp', duration:15.83}
 ];
 
 export function httpsUrl(value) {

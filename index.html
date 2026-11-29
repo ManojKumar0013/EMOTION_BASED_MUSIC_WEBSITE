@@ -379,8 +379,19 @@
           </div>
 
           
-          <p id="feedStatus" role="status"></p><div class="song-grid" id="songGrid" role="list"></div>
+          <div id="feedTransport" class="section-actions" hidden>
+            <button type="button" class="btn btn-sm" id="playFeed">Play all</button>
+            <button type="button" class="btn btn-outline" id="shuffleFeed">Shuffle</button>
+          </div>
+          <p id="feedStatus" role="status"></p>
+          <button type="button" class="btn btn-outline" id="browseCatalogue" hidden>Browse all music</button>
+          <div class="song-grid" id="songGrid" role="list"></div>
 
+          <section id="studioPicks" aria-labelledby="studioHeading" hidden>
+            <h3 class="section-title" id="studioHeading">From NexTune Studio</h3>
+            <p class="section-sub">These instrumentals play directly from NexTune.</p>
+            <div class="song-grid" id="studioGrid" role="list"></div>
+          </section>
           <p class="stream-label" id="streamLabel" hidden>
             🎵 Streaming via <strong>Jamendo</strong> · Free &amp; legal music
           </p>

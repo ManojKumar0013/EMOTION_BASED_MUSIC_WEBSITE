@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { change, emptyLibrary, playlist, restore, tracks } from '../core.js';
-import { findTracks, refreshTrack } from '../catalog.js';
+import { discoverTracks, findTracks, refreshTrack } from '../catalog.js';
 
 const sample = { id:1, name:'Before dawn', artist:'NexTune', audio:'https://example.org/song.mp3' };
 test('favourites keep playable metadata, deduplicate ids and survive reload', () => {
@@ -83,4 +83,42 @@ test('Jamendo rate limits, empty results, cancellation and refreshed stream iden
   const fresh = await refreshTrack(selected);
   assert.deepEqual([fresh.id,fresh.name,fresh.audio,fresh.image],['1','Restored stream','https://example.org/new','']);
   await assert.rejects(findTracks({search:'piano'},{signal:AbortSignal.abort()}),{name:'AbortError'});
+});
+
+test('mood discovery skips unplayable pages and continues the successful related query',async t => {
+  const calls = [];
+  t.mock.method(globalThis,'fetch',async url => {
+    const p = Object.fromEntries(url.searchParams);
+    calls.push(p);
+    const results = p.tags ? [] : p.offset === '0' ? [{...sample,audio:''}] : [sample];
+    return Response.json({headers:{status:'success'},results});
+  });
+  const filters = {lang:'ta',speed:'high'};
+  const result = await discoverTracks({tag:'energetic',filters,limit:1});
+  assert.deepEqual(result.next,{stage:1,offset:2});
+  assert.equal(result.match,'related');
+  assert.equal(result.songs[0].id,'1');
+  await discoverTracks({tag:'energetic',filters,limit:1,cursor:result.next});
+  assert.deepEqual(calls.map(p=>[p.tags || p.fuzzytags,p.offset]),[
+    ['energetic','0'],['rock metal punk','0'],['rock metal punk','1'],['rock metal punk','2']
+  ]);
+  assert.ok(calls.every(p=>p.lang==='ta' && p.speed==='high' && p.type==='single albumtrack'));
+});
+
+test('genre fallback keeps the genre and throttling stops further searches',async t => {
+  let throttled = false;
+  const calls = [];
+  t.mock.method(globalThis,'fetch',async url => {
+    const tag = url.searchParams.get('tags');
+    calls.push(tag);
+    if (throttled) return new Response(null,{status:429});
+    return Response.json({headers:{status:'success'},results:tag==='jazz' ? [sample] : []});
+  });
+  const request = () => discoverTracks({tag:'energetic',genre:'jazz'});
+  const found = await request();
+  assert.equal(found.match,'genre');
+  assert.equal(found.next,null);
+  throttled = true;
+  await assert.rejects(request(),{status:429});
+  assert.deepEqual(calls,['energetic jazz','jazz','energetic jazz']);
 });
