@@ -2,6 +2,8 @@
 
 NexTune is an emotion-based music player built for a User Interface Design project at Amrita School of Computing. Pick one of eight moods or a preset, browse independent music from Jamendo, and build a mix by language and energy level. Start listening as a guest or create an account to carry your library between devices.
 
+![NexTune Home with mood selection and the Afterglow music player](docs/player-preview.webp)
+
 ## Run the full app
 
 Install Node.js 24 and run the following commands.
@@ -14,13 +16,13 @@ npm start
 
 Open [localhost:8000](http://localhost:8000). The local edition uses Node's built-in SQLite, HTTP and cryptography modules. PostgreSQL deployments use the pg driver installed by npm ci. Guests can open the profile menu and choose **Log in** or **Sign up**. The dedicated pages are [login.html](http://localhost:8000/login.html) and [signup.html](http://localhost:8000/signup.html). Signed-in visitors who open either page return to the player. Signed-in libraries use the same database as the account. Guest favourites, recent activity, mood sessions and playlists stay in the current browser. If guest storage is full, blocked or unreadable, the profile shows a temporary library for the current tab. Earlier stored data stays on the device.
 
-To run just the guest player on a static site, upload **index.html**, **login.html**, **signup.html**, **manage.html**, **manage.js**, **style.css**, **account-panel.css**, **app.js**, **account.js**, **api.js**, **catalog.js** and **core.js** to the same directory. Serve those files over HTTPS, or HTTP on localhost. The guest player includes discovery, streaming, saved mixes and analytics. Accounts, shared custom tracks and the feedback inbox require the Node server. Keep the SQLite database outside any static web root.
+For a static guest site, run `npm run build` and publish the contents of `dist/`, including the media directory. The guest player includes discovery, two original starter instrumentals, streaming, saved mixes and analytics. Accounts, shared custom tracks and the feedback inbox require the server edition.
 
 ## Deploy accounts on Vercel with Neon
 
-1. Create a Neon PostgreSQL database for NexTune. Run the contents of [deploy/neon.sql](deploy/neon.sql) in the Neon SQL Editor for that database. The schema can be applied again. Existing SQLite installations continue using their own database. A new Neon database starts with empty accounts and libraries.
+1. Create a Neon PostgreSQL database for NexTune. Use a role allowed to create the NexTune tables and indexes. The Vercel build applies [deploy/neon.sql](deploy/neon.sql) in a transaction. Existing rows are preserved on redeploy. Existing SQLite installations continue using their own database. A new Neon database starts with empty accounts and libraries.
 2. Import this repository into Vercel, choose the repository root and the **Other** framework preset, and use Node.js 24. Set the server-side environment variable `DATABASE_URL` to the **pooled** connection string from Neon's Connect dialog, including its TLS settings. Use a separate Neon branch or database for preview deployments.
-3. Deploy. The repository config builds public assets into `dist` and sends same-origin `/api/*` requests to one Node function. Open `/signup.html`, create an account, save a favourite, sign out, then return through `/login.html`. Secure session cookies work over the deployment's HTTPS origin.
+3. Deploy. The repository config runs `npm run build:vercel`, checks the database connection, builds public assets into `dist` and sends same-origin `/api/*` requests to one Node function. Open `/signup.html`, create an account, save a favourite, sign out, then return through `/login.html`. Secure session cookies work over the deployment's HTTPS origin.
 
 Vercel hosts both the player and its API in this setup. Render is an alternative for running the long-lived Node server: set `HOST=0.0.0.0`, `NODE_ENV=production` and the same server-side `DATABASE_URL`, install with `npm ci` and start with `npm start`. Use the Render service as the origin for both pages and API.
 
@@ -35,6 +37,8 @@ npm start
 Signup and login work without email delivery. Verification and password recovery use the optional sendmail relay described below on a long-lived Node host. The Vercel edition runs with mail disabled. For Neon backups use the provider's restore facilities or PostgreSQL backup tools. Keep the connection string in your deployment environment settings.
 
 ## Listening and playlists
+
+The **Now playing** card on Home opens with two bundled NexTune Studio instrumentals, *Afterglow* and *Night Tide*. Press Play to listen immediately or pick a mood, search result or playlist track. The card and bottom player share the same queue, play position and favourite state. The source button opens the Jamendo track page or the recording for bundled and custom tracks. Cover transitions respect reduced motion.
 
 - Choose a mood, browse a preset or search by track or artist. The genre filter and pagination apply to the current feed. Switching feeds leaves the playing queue intact.
 - Use the heart next to any track to save it before playing. Favourites retain the track details across reloads. Recently Played records a track when audio starts.

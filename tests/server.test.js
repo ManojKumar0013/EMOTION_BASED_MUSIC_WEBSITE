@@ -27,6 +27,22 @@ async function fixture(t, options = {}) {
 const details = {name:'Listener',email:'listener@example.org',password:'a long test password'};
 const getCookie = r => r.headers.get('set-cookie').split(';')[0];
 
+test('bundled audio supports seeking and rejects unsatisfiable ranges', async t => {
+  const req = await fixture(t);
+  const path = '/media/afterglow.mp3';
+  const full = await req(path);
+  assert.equal(full.headers.get('content-type'), 'audio/mpeg');
+  const bytes = Buffer.from(await full.arrayBuffer());
+  const range = value => req(path, undefined, undefined, { Range: value });
+  const partial = await range('bytes=256-511');
+  assert.equal(partial.status, 206);
+  assert.equal(partial.headers.get('content-range'), `bytes 256-511/${bytes.length}`);
+  assert.deepEqual(Buffer.from(await partial.arrayBuffer()), bytes.subarray(256,512));
+  const suffix = await range('bytes=-16');
+  assert.deepEqual(Buffer.from(await suffix.arrayBuffer()), bytes.subarray(-16));
+  assert.equal((await range(`bytes=${bytes.length}-`)).status, 416);
+});
+
 test('account creation, password login, private libraries, concurrent saves and invalidation',async t => {
   const req = await fixture(t);
   const signup = await req('/api/signup',details);

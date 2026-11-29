@@ -1,5 +1,5 @@
 import { requestApi } from './api.js';
-import { MOODS, LANGUAGES, SPEEDS, emptyLibrary, change, restore, tracks, playlist } from './core.js';
+import { MOODS, LANGUAGES, SPEEDS, emptyLibrary, change, restore, tracks, playlist, starterTracks } from './core.js';
 import { DEFAULT_CLIENT_ID, findTracks, refreshTrack } from './catalog.js';
 
 const $ = id => document.getElementById(id);
@@ -342,7 +342,32 @@ function setupVisualizer() {
     $('visualizerWrap').replaceChildren(...bars);
   } catch { analyser = null; }
 }
+function cardSong() { return queue[index] || starterTracks[0]; }
+
+function showCardMetadata(song) {
+  $('cardTitle').textContent = song.name;
+  $('cardArtist').textContent = song.artist;
+  $('cardSource').href = /^\d+$/.test(song.id) ? 'https://www.jamendo.com/track/'+song.id : song.audio;
+  const cover = $('cardArt');
+  if (song.image && (cover.getAttribute('src') !== song.image || cover.hidden)) {
+    const image = new Image();
+    image.id = 'cardArt';
+    image.alt = '';
+    image.addEventListener('error',() => { image.hidden = true; },{once:true});
+    image.src = song.image;
+    cover.replaceWith(image);
+  } else if (!song.image) {
+    cover.removeAttribute('src');
+    cover.hidden = true;
+  }
+  const total = queue.length || starterTracks.length;
+  $('cardPosition').textContent = (index < 0 ? 1 : index+1)+' / '+total;
+  $('cardPrev').disabled = index <= 0;
+  $('cardNext').disabled = (index < 0 ? 0 : index) >= total-1;
+}
+
 function describeTrack(song) {
+  showCardMetadata(song);
   $('playerTitle').textContent = song.name;
   $('playerArtist').textContent = song.artist;
   $('playerArt').hidden = !song.image;
@@ -392,17 +417,30 @@ function stopAudio() {
   stopVisualizer();
   $('playerBar').classList.remove('open');
   $('playerBar').inert = true;
+  showCardMetadata(cardSong());
+  updateTime();
   refreshPlayer();
 }
 function time(s) { return Number.isFinite(s) ? Math.floor(s/60) + ':' + String(Math.floor(s%60)).padStart(2,'0') : '0:00'; }
 function updateTime() {
-  $('seekCurrent').textContent = time(audio.currentTime);
-  $('seekTotal').textContent = time(audio.duration);
-  $('seekBar').disabled = !Number.isFinite(audio.duration) || audio.duration <= 0;
-  $('seekBar').value = $('seekBar').disabled ? 0 : audio.currentTime * 100 / audio.duration;
-  $('seekBar').setAttribute('aria-valuetext', time(audio.currentTime) + ' of ' + time(audio.duration));
+  const duration = Number.isFinite(audio.duration) && queue[index] ? audio.duration : 0;
+  const elapsed = duration ? audio.currentTime : 0;
+  $('seekCurrent').textContent = $('cardElapsed').textContent = time(elapsed);
+  $('seekTotal').textContent = time(duration);
+  $('cardDuration').textContent = duration ? time(duration) : queue[index] ? '–:––' : time(starterTracks[0].duration);
+  for (const slider of [$('seekBar'),$('cardSeek')]) {
+    slider.disabled = duration <= 0;
+    slider.value = duration ? 100*elapsed/duration : 0;
+    slider.setAttribute('aria-valuetext',time(elapsed)+' of '+time(duration));
+  }
 }
 function refreshPlayer() {
+  const playing = !!queue[index] && !audio.paused && !audio.ended;
+  $('cardPlay').classList.toggle('is-playing',playing);
+  $('cardPlay').setAttribute('aria-label',playing ? 'Pause track' : 'Play track');
+  const saved = isFav(cardSong().id);
+  $('cardFavourite').setAttribute('aria-pressed',String(saved));
+  $('cardFavourite').setAttribute('aria-label',saved ? 'Remove from favourites' : 'Add to favourites');
   $('playBtn').textContent = audio.paused ? '▶' : '⏸';
   $('playBtn').setAttribute('aria-label', audio.paused ? 'Play' : 'Pause');
   setFavButton($('playerFavBtn'), queue[index]?.id);
@@ -961,7 +999,22 @@ async function init() {
   $('searchInput').addEventListener('focus',search);
   $('genreFilter').addEventListener('change',() => fetchFeed(false));
   $('volSlider').addEventListener('input',e => { audio.volume = Number(e.target.value); });
-  $('seekBar').addEventListener('input',e => { if (Number.isFinite(audio.duration)) audio.currentTime = Number(e.target.value) / 100 * audio.duration; });
+  for (const slider of [$('seekBar'),$('cardSeek')]) {
+    slider.addEventListener('input',() => {
+      if (queue[index] && Number.isFinite(audio.duration)) {
+        audio.currentTime = Number(slider.value)*audio.duration/100;
+        updateTime();
+      }
+    });
+  }
+  $('cardPlay').addEventListener('click',() => queue[index] ? togglePlay() : play(starterTracks,0));
+  $('cardPrev').addEventListener('click',() => play(queue,index-1));
+  $('cardNext').addEventListener('click',() => queue[index] ? play(queue,index+1) : play(starterTracks,1));
+  $('cardFavourite').addEventListener('click',() => favourite(cardSong()));
+  $('cardArt').addEventListener('error',event => { event.target.hidden = true; });
+  showCardMetadata(cardSong());
+  updateTime();
+  refreshPlayer();
   $('playerArt').addEventListener('error',() => { $('playerArt').hidden = true; });
   for (const key of Object.keys(MOODS)) $('builderMood').add(new Option(moodName(key),key));
   for (const [name,code] of Object.entries(LANGUAGES)) $('builderLang').add(new Option(name,code));

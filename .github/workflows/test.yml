@@ -82,7 +82,9 @@ jobs:
         with:
           node-version: 24
       - run: npm ci
-      - run: npm run build
+      - run: npm run build:vercel
+        env:
+          DATABASE_URL: postgres://nextune:local-fixture@localhost:5432/nextune_test
       - run: node --test tests/postgres.test.js
         env:
           NEXTUNE_TEST_POSTGRES: postgres://nextune:local-fixture@localhost:5432/nextune_test

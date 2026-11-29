@@ -4,6 +4,7 @@ import http from 'node:http';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { initializePostgres, postgresStore } from '../storage.js';
+import { starterTracks } from '../core.js';
 import dispatch from '../api/dispatch.js';
 
 test('Vercel handler with PostgreSQL persists identity and library across sessions', {skip:!process.env.NEXTUNE_TEST_POSTGRES}, async t => {
@@ -36,12 +37,14 @@ test('Vercel handler with PostgreSQL persists identity and library across sessio
   const save={userId:user.id,type:'mood',mood:'joy',requestId:randomUUID()};
   const results=await Promise.all([request('library',save,cookie),request('library',save,cookie)]);
   assert.ok(results.every(r=>r.ok));
+  assert.equal((await request('library',{userId:user.id,type:'favourite',on:true,song:starterTracks[0]},cookie)).status,200);
   await request('logout',{},cookie);
   assert.equal((await request('export',undefined,cookie)).status,401);
   const login = await request('login',details);
   const fresh = login.headers.get('set-cookie').split(';')[0];
   const profile = await (await request('session',undefined,fresh)).json();
   assert.equal(profile.library.moods.length,1);
+  assert.equal(profile.library.favourites[0].audio,starterTracks[0].audio);
   const db = await postgresStore(url);
   try { await db.run('UPDATE users SET admin=1 WHERE id=?',user.id); } finally { await db.close(); }
   assert.equal((await request('admin/overview',undefined,fresh)).status,200);
