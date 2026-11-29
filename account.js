@@ -19,6 +19,9 @@ async function checkService() {
   el('credentials').disabled = false;
   submit.disabled = true;
   el('retry').hidden = true;
+  const recoveryLink = el('recoveryLink');
+  const recoveryUnavailable = el('recoveryUnavailable');
+  if (recoveryLink) recoveryLink.hidden = recoveryUnavailable.hidden = true;
   el('availability').textContent = 'Connecting to NexTune…';
   try {
     const identity = await requestApi('identity');
@@ -27,6 +30,10 @@ async function checkService() {
     if (identity.id !== null) { location.replace('./'); return; }
     el('availability').textContent = '';
     submit.disabled = false;
+    if (recoveryLink) {
+      recoveryLink.hidden = !identity.mailEnabled;
+      recoveryUnavailable.hidden = !!identity.mailEnabled;
+    }
   } catch (error) {
     if (current !== check) return;
     const guest = error.status === 404 || error.status === 405;

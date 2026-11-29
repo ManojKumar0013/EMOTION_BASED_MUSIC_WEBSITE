@@ -1,3 +1,4 @@
+import { waitUntil } from '@vercel/functions';
 import { createApplication } from '../server.js';
 
 let app;
@@ -12,7 +13,7 @@ export default async function dispatch(req,res) {
   req.url = '/api/'+route+url.search;
   try {
     if (!process.env.DATABASE_URL) throw Error('Database configuration required.');
-    app ??= createApplication({connectionString:process.env.DATABASE_URL,secure:true,serverless:true,mailer:null});
+    app ??= createApplication({connectionString:process.env.DATABASE_URL,secure:true,serverless:true,deferMail:waitUntil});
     const {handle} = await app;
     await handle(req,res);
   } catch {

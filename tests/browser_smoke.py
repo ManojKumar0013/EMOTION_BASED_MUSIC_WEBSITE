@@ -73,6 +73,9 @@ def run(base, browser, env):
             respond(refreshed)
             return
         tag = params.get("tags", params.get("fuzzytags", params.get("search", ["track"])))[0]
+        if params.get("lang") == ["ko"]:
+            respond([])
+            return
         if tag in ("energetic", "grunge", "alternative rock punk"):
             respond([])
             return
@@ -146,6 +149,13 @@ def run(base, browser, env):
     assert calls[-1]["lang"] == ["hi"] and calls[-1]["speed"] == ["high"]
     page.locator("#draftList .song-play-btn").nth(1).click()
     expect(page.locator("#playerTitle")).to_have_text("relaxing 1")
+    page.locator("#draftList button[aria-label^=Remove]").first.click()
+    edited = page.locator("#draftList .recent-name").all_text_contents()
+    page.locator("#builderLang").select_option("ko")
+    page.locator("#buildMix").click()
+    expect(page.locator("#builderStatus")).to_contain_text("current draft")
+    expect(page.locator("#draftList article")).to_have_count(11)
+    assert page.locator("#draftList .recent-name").all_text_contents() == edited
     page.locator("#saveMix").click()
     expect(page.locator("#savedList")).to_contain_text("Morning")
     page.reload()
@@ -261,6 +271,7 @@ def run(base, browser, env):
     device.once("dialog", lambda d: d.accept())
     device.locator("#erase").click()
     expect(device.locator("#status")).to_have_text("Listening history erased.")
+    check_favourite_sync(page, device, base)
     second.close()
     page.locator("#avatarBtn").click()
     page.locator("#profileDrop [data-action=doLogout]").click()
@@ -340,6 +351,12 @@ def run(base, browser, env):
     page.locator("#songGrid .song-fav-btn").first.click()
     expect(page.locator("#favBadge")).to_have_text("1")
     assert page.evaluate("localStorage.getItem('nextune.guest.v2')") == "{"
+    page.route("**/api/identity", lambda r: r.fulfill(json={"id":None,"mailEnabled":False}))
+    page.goto(base + "/login.html")
+    expect(page.locator("#recoveryUnavailable")).to_be_visible()
+    expect(page.get_by_role("link",name="Forgot your password?")).to_have_count(0)
+    expect(page.locator("#loginForm [type=submit]")).to_be_enabled()
+    page.unroute("**/api/identity")
     page.route("**/api/identity", lambda r: r.fulfill(status=404, body="static host"))
     page.goto(base + "/signup.html")
     expect(page.locator("#availability")).to_contain_text("guest listening")
@@ -436,6 +453,55 @@ def run(base, browser, env):
     check_discovery(page)
     assert not errors, errors
     context.close()
+
+
+def check_favourite_sync(page, device, base):
+    device.goto(base)
+    heart = device.locator("#cardFavourite")
+    expect(heart).to_have_attribute("aria-pressed", "false")
+    writes = []
+    held = []
+
+    def slow_save(route):
+        if route.request.method == "POST" and route.request.post_data_json.get("type") == "favourite":
+            writes.append(route.request.post_data_json["on"])
+            if len(writes) == 1:
+                held.append(route)
+                return
+        route.continue_()
+
+    device.route("**/api/library", slow_save)
+    with device.expect_request(lambda req: req.method == "POST" and req.url.endswith("/api/library")):
+        heart.click()
+    expect(heart).to_have_attribute("aria-pressed", "true")
+    heart.click()
+    expect(heart).to_have_attribute("aria-pressed", "false")
+    with device.expect_response(lambda r: r.url.endswith("/api/library") and r.request.method == "POST"
+                                and r.request.post_data_json.get("on") is False):
+        held[0].continue_()
+    assert writes == [True, False]
+    device.unroute("**/api/library", slow_save)
+    assert all(song["id"] != "nextune-afterglow" for song in device.request.get(base + "/api/library").json()["library"]["favourites"])
+
+    def reject_save(route):
+        route.fulfill(status=503, json={"error":"Try again."})
+    device.route("**/api/library", reject_save)
+    heart.click()
+    expect(device.locator("#toast")).to_contain_text("Try again.")
+    expect(heart).to_have_attribute("aria-pressed", "false")
+    device.unroute("**/api/library", reject_save)
+
+    heart.click()
+    expect(device.locator("#favBadge")).to_have_text("2")
+    page.locator("#menuBtn").click()
+    page.locator("#snav-favorites").click()
+    expect(page.locator("#favoritesGrid")).to_contain_text("Afterglow")
+    heart.click()
+    expect(device.locator("#favBadge")).to_have_text("1")
+    page.bring_to_front()
+    page.evaluate("window.dispatchEvent(new Event('focus'))")
+    expect(page.locator("#favoritesGrid")).not_to_contain_text("Afterglow")
+    expect(page.locator("#favBadge")).to_have_text("1")
 
 
 def check_discovery(page):
@@ -565,6 +631,7 @@ target.write_bytes(sys.stdin.buffer.read())
 target.rename(target.with_suffix('.eml'))
 """)
         adapter.chmod(0o700)
+        env.pop("RESEND_API_KEY", None)
         env.update(NEXTUNE_SENDMAIL=str(adapter), NEXTUNE_MAIL_FROM="noreply@example.org",
                    NEXTUNE_PUBLIC_ORIGIN="https://nextune.example", NEXTUNE_FIXTURE_INBOX=tmp)
         proc = subprocess.Popen(["node", "server.js"], cwd=ROOT, env=env)

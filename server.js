@@ -69,13 +69,13 @@ async function openSqlite(database) {
   return sqliteStore(db);
 }
 
-export async function createApplication({ connectionString, serverless = false, database = process.env.NEXTUNE_DB || resolve(root, 'data/nextune.sqlite'),
+export async function createApplication({ connectionString, serverless = false, deferMail, database = process.env.NEXTUNE_DB || resolve(root, 'data/nextune.sqlite'),
   mailer = configuredMailer(), trustedProxies = (process.env.NEXTUNE_TRUSTED_PROXIES || '').split(',').map(s => s.trim()).filter(Boolean),
   secure = process.env.NODE_ENV === 'production', clientId = process.env.JAMENDO_CLIENT_ID || DEFAULT_CLIENT_ID } = {}) {
   const db = connectionString ? await postgresStore(connectionString) : await openSqlite(database);
   const trusted = new Set(trustedProxies);
   const limit = (key, cap) => rateLimit(db,key,cap);
-  const accounts = accountServices(db,mailer,passwordHash);
+  const accounts = accountServices(db,mailer,passwordHash,deferMail);
   async function cleanup() {
     for (const table of ['receipts','rate_limits','mail_tokens','sessions']) {
       await db.run('DELETE FROM '+table+' WHERE expires<=?',Date.now());
@@ -166,7 +166,7 @@ export async function createApplication({ connectionString, serverless = false, 
       if (req.headers['x-nextune-user'] && req.headers['x-nextune-user'] !== String(user?.id)) {
         throw Object.assign(fail(409, 'Account changed. Reload this tab.'), { code: 'session_changed' });
       }
-      if (route === 'GET /api/identity') return send({ id: user?.id ?? null, admin: !!user?.admin, mailEnabled: !!mailer, verified: !!user?.verified });
+      if (route === 'GET /api/identity') return send({ id: user?.id ?? null, libraryVersion:user?.version ?? null, admin: !!user?.admin, mailEnabled: !!mailer, verified: !!user?.verified });
       if (route === 'GET /api/songs') return send(await songPage(url.searchParams.get('mood') || ''));
       if (route === 'GET /api/session') {
         if (compact) return send({ user:user ? profile(user) : null, compact:true, expiresInMs:user ? user.expires-Date.now() : null, clientId });

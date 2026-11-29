@@ -1,4 +1,6 @@
 import { initializePostgres } from '../storage.js';
+import { configuredMailer } from '../services.js';
+configuredMailer();
 if (!process.env.DATABASE_URL) throw Error('Set DATABASE_URL to your target PostgreSQL database.');
 try {
   await initializePostgres(process.env.DATABASE_URL);
