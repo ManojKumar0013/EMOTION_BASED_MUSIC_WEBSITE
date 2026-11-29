@@ -30,16 +30,33 @@ export function migrate(db) {
 }
 
 export function configuredMailer(env = process.env) {
-  const { NEXTUNE_SENDMAIL: command, NEXTUNE_MAIL_FROM: sender, NEXTUNE_PUBLIC_ORIGIN: origin } = env;
-  if (!command && !sender && !origin) return null;
-  if (!command || !isAbsolute(command) || !emailPattern.test(sender || '') || !origin || new URL(origin).origin !== origin || !origin.startsWith('https://')) throw Error('Configure an absolute sendmail path, sender and HTTPS public origin.');
-  return { origin, deliver: ({email,purpose,link}) => new Promise((resolve,reject) => {
-    const proc = spawn(command, ['-i','-t'], {stdio:['pipe','ignore','ignore'],timeout:10000,killSignal:'SIGKILL'});
-    proc.once('error',reject); proc.stdin.once('error',reject);
-    proc.once('close',code => code === 0 ? resolve() : reject(Error('Mail handoff failed.')));
+  const { NEXTUNE_SENDMAIL: command, RESEND_API_KEY: key, NEXTUNE_MAIL_FROM: sender, NEXTUNE_PUBLIC_ORIGIN: origin } = env;
+  if (!command && !key && !sender && !origin) return null;
+  if (!URL.canParse(origin) || new URL(origin).origin !== origin || !origin.startsWith('https://') || !emailPattern.test(sender || '')) {
+    throw Error('Configure NEXTUNE_MAIL_FROM and the canonical HTTPS NEXTUNE_PUBLIC_ORIGIN.');
+  }
+  if (Boolean(key) === Boolean(command) || (command && !isAbsolute(command))) {
+    throw Error('Configure one email transport: RESEND_API_KEY or an absolute NEXTUNE_SENDMAIL path.');
+  }
+  return {origin, async deliver({email,purpose,link}) {
     const subject = purpose === 'verify' ? 'Verify your NexTune email' : 'Reset your NexTune password';
-    proc.stdin.end(['From: '+sender,'To: '+email,'Subject: '+subject,'Content-Type: text/plain; charset=UTF-8','',subject+' within 20 minutes:',link,'','If you did not request this, ignore this message.'].join('\n'));
-  })};
+    const text = [subject+' within 20 minutes:',link,'','If you did not request this, ignore this message.'].join('\n');
+    if (key) {
+      const response = await fetch('https://api.resend.com/emails',{
+        method:'POST', signal:AbortSignal.timeout(8000), redirect:'error',
+        headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
+        body:JSON.stringify({from:sender,to:[email],subject,text})
+      });
+      if (!response.ok) throw Error('Mail handoff failed.');
+      return;
+    }
+    await new Promise((resolve,reject) => {
+      const proc = spawn(command,['-i','-t'],{stdio:['pipe','ignore','ignore'],timeout:10000,killSignal:'SIGKILL'});
+      proc.once('error',reject); proc.stdin.once('error',reject);
+      proc.once('close',code => code === 0 ? resolve() : reject(Error('Mail handoff failed.')));
+      proc.stdin.end(['From: '+sender,'To: '+email,'Subject: '+subject,'Content-Type: text/plain; charset=UTF-8','',text].join('\n'));
+    });
+  }};
 }
 
 export function clientAddress(req,trusted) {
@@ -65,7 +82,7 @@ export async function rateLimit(db,key,cap,now = Date.now()) {
   });
 }
 
-export function accountServices(db, mailer, passwordHash) {
+export function accountServices(db, mailer, passwordHash, deferMail) {
   let pending = 0;
   async function issue(account,purpose) {
     if (!mailer) throw fail(503,'Email delivery is unavailable.');
@@ -77,10 +94,13 @@ export function accountServices(db, mailer, passwordHash) {
     const link = new URL('manage.html',mailer.origin);
     link.hash = new URLSearchParams({purpose,token:secret});
     pending++;
-    Promise.resolve().then(() => mailer.deliver({email:account.email,purpose,link:link.href})).catch(async () => {
+    const delivery = Promise.resolve().then(() => mailer.deliver({email:account.email,purpose,link:link.href})).catch(async () => {
       await db.run('DELETE FROM mail_tokens WHERE token=?',hash).catch(() => {});
       console.warn('NexTune mail handoff failed; request a fresh link.');
+      if (purpose === 'verify') throw fail(503,'Could not send your verification email. Please retry.');
     }).finally(() => pending--);
+    if (purpose === 'verify') await delivery;
+    else deferMail?.(delivery);
   }
   async function lookup(db,token,purpose,lock = '') {
     if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) throw fail(400,'Invalid or expired link.');

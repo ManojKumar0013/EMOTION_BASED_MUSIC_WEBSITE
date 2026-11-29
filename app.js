@@ -108,6 +108,7 @@ async function saveChange(op) {
 }
 function mutate(op) {
   const pending = mutations.then(async () => {
+    if (op.type === 'favourite' && pendingFavourites.get(op.song.id) !== op) return library;
     try {
       if (user) await saveChange(op);
       else await updateGuest(op);
@@ -151,8 +152,21 @@ window.addEventListener('storage', e => {
     catch { useTemporaryLibrary(); }
   }
 });
-const isFav = id => library.favourites.some(s => s.id === id);
-function favourite(song) { return mutate({ type: 'favourite', song, on: !isFav(song.id) }).catch(() => {}); }
+const pendingFavourites = new Map();
+const isFav = id => pendingFavourites.get(id)?.on ?? library.favourites.some(s => s.id === id);
+async function favourite(song) {
+  const op = {type:'favourite', song, on:!isFav(song.id)};
+  pendingFavourites.set(song.id,op);
+  refreshHearts();
+  try { await mutate(op); }
+  catch { /* The mutation queue reports the save error. */ }
+  finally {
+    if (pendingFavourites.get(song.id) === op) {
+      pendingFavourites.delete(song.id);
+      refreshHearts();
+    }
+  }
+}
 
 function closeSidebar() {
   const wasOpen = !$('sidebar').inert;
@@ -188,6 +202,7 @@ function navTo(next) {
   all('.sidebar-item').forEach(el => el.classList.toggle('active', el.id === 'snav-' + page));
   document.querySelector('.page-scroll').scrollTop = 0;
   refreshLibrary();
+  if (page === 'favorites' && user) checkIdentity();
   if (page === 'admin') refreshAdmin();
 }
 async function signOut() {
@@ -499,13 +514,16 @@ function shuffle(items) {
   }
   return items;
 }
-function refreshLibrary() {
-  $('favBadge').textContent = library.favourites.length;
+function refreshHearts() {
   for (const el of all('[data-track]')) {
     const btn = el.querySelector('.song-fav-btn');
     if (btn) setFavButton(btn,el.dataset.track);
   }
   refreshPlayer();
+}
+function refreshLibrary() {
+  $('favBadge').textContent = library.favourites.length;
+  refreshHearts();
   if (page === 'favorites') {
     $('favEmpty').hidden = !!library.favourites.length;
     renderRows($('favoritesGrid'), library.favourites);
@@ -693,8 +711,14 @@ async function buildMix() {
     const { songs,match } = await discoverTracks({tag:MOODS[settings.mood],limit:count,filters:params},
       {clientId,signal:AbortSignal.any([task.signal,AbortSignal.timeout(12000)])});
     if (task.signal.aborted) return;
-    draft = songs.length ? { ...settings, data: songs, id: crypto.randomUUID(), revision: null } : null;
-    $('builderStatus').textContent = songs.length ? songs.length + (match === 'related' ? ' related tracks in your mix.' : ' tracks in your mix.') : 'No matches. Try another language or energy level.';
+    if (!songs.length) {
+      $('builderStatus').textContent = draft?.data.length
+        ? 'No matches. Your current draft is still available to edit or save.'
+        : 'No matches. Try another language or energy level.';
+      return;
+    }
+    draft = { ...settings, data:songs, id:crypto.randomUUID(), revision:null };
+    $('builderStatus').textContent = songs.length + (match === 'related' ? ' related tracks in your mix.' : ' tracks in your mix.');
     $('copyMix').hidden = true;
     renderDraft();
   } catch {
@@ -965,6 +989,29 @@ function serviceChoice() {
       button('Continue as guest', 'Continue as guest', () => resolve('guest')));
   });
 }
+let checkingIdentity = false;
+async function checkIdentity() {
+  if (document.hidden || !onlineAccounts || checkingIdentity || reloading) return;
+  checkingIdentity = true;
+  try {
+    const identity = await api('identity');
+    if (identity.id !== (user?.id ?? null) || identity.admin !== !!user?.isAdmin) {
+      reloadAccount();
+      return;
+    }
+    if (user && identity.libraryVersion > libraryVersion) {
+      // Keep snapshots and writes in order, even if focus returns during a save.
+      const refresh = mutations.then(async () => {
+        if (identity.libraryVersion <= libraryVersion) return;
+        await loadLibrary();
+        refreshLibrary();
+      });
+      mutations = refresh.catch(() => {});
+      await refresh;
+    }
+  } catch { /* The next visit retries. The current library remains usable. */ }
+  finally { checkingIdentity = false; }
+}
 async function init() {
   let expiresInMs;
   while (true) {
@@ -984,16 +1031,6 @@ async function init() {
     }
   }
   if (onlineAccounts) {
-    let checking = false;
-    async function checkIdentity() {
-      if (document.hidden || checking || reloading) return;
-      checking = true;
-      try {
-        const identity = await api('identity');
-        if (identity.id !== (user?.id ?? null) || identity.admin !== !!user?.isAdmin) reloadAccount();
-      } catch { /* api handles a confirmed change. Offline tabs check again on return. */ }
-      finally { checking = false; }
-    }
     document.addEventListener('visibilitychange', checkIdentity);
     window.addEventListener('focus', checkIdentity);
     window.addEventListener('pageshow', event => { if (event.persisted) checkIdentity(); });

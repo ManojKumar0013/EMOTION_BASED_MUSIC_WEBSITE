@@ -13,7 +13,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createServer } from '../server.js';
 
 async function fixture(t, options = {}) {
-  const server = await createServer({database:':memory:',...options});
+  const server = await createServer({database:':memory:',mailer:null,...options});
   server.listen(0,'127.0.0.1');
   await once(server,'listening');
   t.after(() => new Promise(done => server.close(done)));
@@ -165,7 +165,7 @@ test('verification and reset handle ownership, failed delivery, replacement, exp
   const secret = () => new URLSearchParams(new URL(messages.at(-1).link).hash.slice(1)).get('token');
   assert.deepEqual(await (await recover(details.email)).json(),await (await recover('absent@example.org')).json());
   assert.equal(messages.length,0);
-  assert.equal((await issue()).status,202);
+  assert.equal((await issue()).status,503);
   assert.equal(db.prepare('SELECT count(*) AS n FROM mail_tokens').get().n,0);
   rejectDelivery = false;
   await issue(); const first = secret();

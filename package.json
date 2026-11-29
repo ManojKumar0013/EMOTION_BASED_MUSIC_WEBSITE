@@ -14,6 +14,7 @@
     "build:vercel": "npm run db:init && npm run build"
   },
   "dependencies": {
+    "@vercel/functions": "3.12.0",
     "pg": "8.16.3"
   }
 }

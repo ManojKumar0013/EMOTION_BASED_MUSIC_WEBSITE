@@ -34,7 +34,7 @@ npm run db:init
 npm start
 ```
 
-Signup and login work without email delivery. Verification and password recovery use the optional sendmail relay described below on a long-lived Node host. The Vercel edition runs with mail disabled. For Neon backups use the provider's restore facilities or PostgreSQL backup tools. Keep the connection string in your deployment environment settings.
+Signup and login work without email delivery. To enable verification and password recovery on Vercel, configure [account email](#account-email) and redeploy. The login page shows the recovery link when delivery is configured. For Neon backups use the provider's restore facilities or PostgreSQL backup tools. Keep the connection string in your deployment environment settings.
 
 ## Listening and playlists
 
@@ -42,7 +42,7 @@ The **Now playing** card on Home opens with three bundled NexTune Studio instrum
 
 - Choose a mood, browse a preset or search by track or artist. Empty exact searches also check related tags, or other tracks in the selected genre. When no stream is available, the Studio section offers recordings served by NexTune. After an empty mood search, **Browse all music** opens the full Jamendo catalogue. **Play all** starts the visible tracks in order. **Shuffle** plays them in a new order and keeps the original list on screen. The genre filter and pagination apply to the current feed. Switching feeds leaves the playing queue intact.
 - Use the heart next to any track to save it before playing. Favourites retain the track details across reloads. Recently Played records a track when audio starts.
-- In **Playlist Builder**, select 5–30 tracks, a lyrics language and an energy level. Availability depends on the catalogue. Preview, reorder by shuffling, remove tracks, rename the mix and save it. Opening a mix in two tabs or on two devices is supported. If one copy changes or is deleted, saving the older draft offers **Save as a copy** and preserves the latest saved version. A library holds ten mixes, 500 favourites, the last 30 distinct tracks played and 2,000 mood selections.
+- In **Playlist Builder**, select 5–30 tracks, a lyrics language and an energy level. An empty search keeps your current draft, edits and save options. Availability depends on the catalogue. Preview, reorder by shuffling, remove tracks, rename the mix and save it. Opening a mix in two tabs or on two devices is supported. If one copy changes or is deleted, saving the older draft offers **Save as a copy** and preserves the latest saved version. A library holds ten mixes, 500 favourites, the last 30 distinct tracks played and 2,000 mood selections.
 - The analytics chart covers the past seven days. Dashboard mood counts cover retained selections.
 - The player supports keyboard controls and a seek slider on mobile. With focus outside an interactive control, use Space to pause or resume, left/right arrows to change tracks and M to mute. Escape dismisses open navigation, or search. Ambient animations respect reduced-motion preferences.
 
@@ -68,21 +68,27 @@ Admins can manage HTTPS custom audio and artwork, view registered users and read
 
 Use `node server.js revoke-admin operator@example.org` to remove the role. A role change invalidates every session for that account in the same database transaction. Repeating a command for the existing role leaves active sessions intact. The admin Users tab and feedback inbox load 50 records at a time, newest first.
 
-Sessions expire after seven days. Returning tabs check their account identity. If startup cannot reach the account service, the player offers a retry or an explicit choice to use the local guest library. Static hosts that return a missing API endpoint open directly in guest mode. Passwords use salted scrypt. The database persists ten-minute authentication limits across restarts. Each client address has 300 authentication attempts per window, and each normalized email/address pair has 24. Throttled requests include a Retry-After header. The direct peer identifies the client unless its exact address is in NEXTUNE_TRUSTED_PROXIES.
+Sessions expire after seven days. Returning tabs check their account identity and library version. Opening Favourites also checks for changes from other devices. Hearts reflect taps immediately and revert if the save fails. If startup cannot reach the account service, the player offers a retry or an explicit choice to use the local guest library. Static hosts that return a missing API endpoint open directly in guest mode. Passwords use salted scrypt. The database persists ten-minute authentication limits across restarts. Each client address has 300 authentication attempts per window, and each normalized email/address pair has 24. Throttled requests include a Retry-After header. The direct peer identifies the client unless its exact address is in NEXTUNE_TRUSTED_PROXIES.
 
 ### HTTPS and mail delivery
 
 The server edition serves the origin root. Bind Node to loopback and include [the nginx location](deploy/nginx-location.conf) inside your HTTPS virtual host. Set `NODE_ENV=production`, `NEXTUNE_TRUSTED_PROXIES=127.0.0.1` and `NEXTUNE_DB` to a file in a private persistent directory owned by the service account. The proxy overwrites X-Real-IP and preserves the public Host, including a non-default port. Put an additional trusted hop in the allowlist only after configuring it to overwrite the header. GitHub Pages runs the static guest edition under the repository subdirectory.
 
-To enable account email, configure all three settings and restart the service.
+### Account email
 
-| Setting | Example or requirement |
+On Vercel, set these three server-side variables for Production and redeploy. Use a separate sending configuration and a matching origin for any preview that sends mail.
+
+| Variable | Value |
 | --- | --- |
-| `NEXTUNE_PUBLIC_ORIGIN` | Canonical HTTPS origin such as `https://music.example.org`, without a path or trailing slash |
-| `NEXTUNE_SENDMAIL` | Absolute path to a sendmail-compatible executable that accepts `-i -t` and reads the message on stdin |
-| `NEXTUNE_MAIL_FROM` | Sender mailbox authorized by your mail provider |
+| `RESEND_API_KEY` | A Resend sending key for your verified sender domain |
+| `NEXTUNE_MAIL_FROM` | A plain sender address on that domain, such as `accounts@your-domain.com` |
+| `NEXTUNE_PUBLIC_ORIGIN` | The exact public HTTPS origin that serves the player and API, without a trailing slash |
 
-Configure the local mail relay, sender authentication, queue monitoring and delivery to a mailbox you control before inviting public signups. Keep relay credentials in the transport configuration. An accepted recovery request gives the same answer for absent and unverified addresses. The transport reports a failed handoff in the service log and invalidates that link. Delivery after a successful handoff depends on the relay. Requesting a new link replaces the previous link of that type. Links expire after 20 minutes. Verification requires a session for the same account. A successful password reset ends every session for that listener.
+Verify your sender domain and disable open and click tracking for account emails so the original verification and reset links reach the inbox. See [Resend domain setup](https://resend.com/docs/dashboard/domains/introduction). On a long-lived Node host, you can use an absolute `NEXTUNE_SENDMAIL` executable path in place of `RESEND_API_KEY`. The program must accept `-i -t` and read mail on stdin.
+
+To check delivery, sign up with a mailbox you control. In Account settings, choose **Send verification link**, open the message in the same signed-in browser, and confirm the address. Sign out, choose **Forgot your password?**, request the reset email, and set a new password. Sign in with it and confirm your saved library returns. Existing users can verify through Account settings. A verified address is required for recovery.
+
+Recovery responses are generic. The Vercel function keeps the provider handoff running after the response. A failed handoff invalidates its token and logs a redacted diagnostic. Requesting a fresh link replaces an earlier link of the same type. Links expire after 20 minutes, and a successful reset ends every session for that listener.
 
 The migration adds email verification and version fields in place. Existing accounts keep their IDs, password hashes, library and roles. They can still sign in and listen while unverified. Owners can verify their address in Account settings to enable password recovery. Handle legacy accounts whose owners have lost both their password and verified access through your support process.
 

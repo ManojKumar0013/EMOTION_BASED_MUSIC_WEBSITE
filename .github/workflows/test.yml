@@ -21,6 +21,7 @@ jobs:
       - name: Check JavaScript modules
         run: |
           for module in *.js; do node --check "$module"; done
+      - run: npm ci
       - run: npm test
       - uses: actions/setup-python@v6
         with:
