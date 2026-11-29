@@ -57,3 +57,7 @@
   .card-sleeve img { animation:nt-sleeve-in .38s ease-out; }
   @keyframes nt-sleeve-in { from { opacity:.3; transform:translateX(-5%) scale(1.06); } }
 }
+
+#feedTransport { margin-bottom:12px; }
+#studioPicks { margin-top:16px; }
+#studioPicks .section-sub { margin:4px 0 14px; }

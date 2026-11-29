@@ -1,6 +1,6 @@
 import { requestApi } from './api.js';
 import { MOODS, LANGUAGES, SPEEDS, emptyLibrary, change, restore, tracks, playlist, starterTracks } from './core.js';
-import { DEFAULT_CLIENT_ID, findTracks, refreshTrack } from './catalog.js';
+import { DEFAULT_CLIENT_ID, discoverTracks, findTracks, refreshTrack } from './catalog.js';
 
 const $ = id => document.getElementById(id);
 const all = selector => [...document.querySelectorAll(selector)];
@@ -198,10 +198,11 @@ async function signOut() {
   location.reload();
 }
 
-const feed = { tag: '', mood: '', songs: [], offset: 0, more: false, controller: null };
+const feed = { tag: null, mood: '', songs: [], cursor: null, match: 'exact', controller: null };
 function selectFeed(key, preset = false) {
   navTo('home');
-  feed.tag = preset ? presets[key] : MOODS[key];
+  feed.tag = key ? (preset ? presets[key] : MOODS[key]) : '';
+  if (!key) $('genreFilter').value = '';
   feed.mood = preset ? '' : key;
   for (const btn of all('button[data-mood]')) {
     const active = btn.dataset.mood === feed.mood;
@@ -213,11 +214,10 @@ function selectFeed(key, preset = false) {
     applyMoodBackground('');
   } else {
     applyMoodBackground(key);
-    mutate({ type: 'mood', mood: key }).catch(() => {});
+    if (key) mutate({ type: 'mood', mood: key }).catch(() => {});
   }
-  $('songSectionTitle').textContent = preset ? key + ' playlist' : 'Songs for ' + moodName(key);
+  $('songSectionTitle').textContent = preset ? key + ' playlist' : key ? 'Songs for ' + moodName(key) : 'All music';
   $('songsSection').hidden = false;
-  $('streamLabel').hidden = false;
   fetchFeed(false);
   $('songsSection').scrollIntoView({ block: 'start', behavior: reduceMotion.matches ? 'instant' : 'smooth' });
 }
@@ -228,8 +228,6 @@ async function customPage(generation) {
     const page = await api('songs?mood='+encodeURIComponent(feed.mood)+(customCursor ? '&before='+customCursor : ''));
     if (customGeneration !== generation) return;
     customTracks = tracks([...customTracks,...page.items]);
-    feed.songs = [...customTracks,...providerTracks];
-    if (feed.songs.length && feed.emptyResult) $('feedStatus').textContent = '';
     customCursor = page.next;
     button.textContent = 'More custom tracks';
     button.hidden = !customCursor;
@@ -241,7 +239,7 @@ async function customPage(generation) {
   } finally { if (customGeneration === generation) button.disabled = false; }
 }
 async function fetchFeed(append) {
-  if (!feed.tag || (append && (!feed.more || feed.controller))) return;
+  if (feed.tag === null || (append && (!feed.cursor || feed.controller))) return;
   feed.controller?.abort();
   const task = new AbortController();
   feed.controller = task;
@@ -251,32 +249,38 @@ async function fetchFeed(append) {
     $('moreCustom').hidden = true;
     customTracks = [];
     providerTracks = [];
-    feed.emptyResult = false;
-    feed.songs = [];
+    feed.cursor = null;
+    feed.match = 'exact';
     if (onlineAccounts && feed.mood && !$('genreFilter').value) customPage(customGeneration);
-    feed.offset = 0;
-    renderFeed();
   }
+  feed.offerStudio = false;
+  $('browseCatalogue').hidden = true;
   $('feedStatus').textContent = 'Loading tracks…';
   $('loadMore').hidden = true;
-  const genre = $('genreFilter').value;
+  renderFeed();
   try {
-    const { songs, count } = await findTracks({ tags: [feed.tag, genre].filter(Boolean).join(' '), limit: 20, offset: feed.offset },
-      { signal: AbortSignal.any([task.signal, AbortSignal.timeout(12000)]), clientId });
+    const result = await discoverTracks({tag:feed.tag,genre:$('genreFilter').value,cursor:feed.cursor},
+      {signal:AbortSignal.any([task.signal,AbortSignal.timeout(10000)]),clientId});
     if (task.signal.aborted) return;
-    providerTracks = tracks([...providerTracks,...songs]);
-    feed.songs = [...customTracks,...providerTracks];
-    feed.emptyResult = !feed.songs.length;
-    feed.offset += count;
-    feed.more = count === 20;
-    $('feedStatus').textContent = feed.songs.length ? '' : 'No playable tracks match. Try another mood or genre.';
-    renderFeed();
-  } catch (e) {
+    providerTracks = tracks([...providerTracks,...result.songs]);
+    feed.cursor = result.next;
+    if (result.songs.length) feed.match = result.match;
+    feed.offerStudio = !providerTracks.length;
+    $('browseCatalogue').hidden = !feed.offerStudio || !feed.tag;
+    $('feedStatus').textContent = !providerTracks.length ? 'Jamendo has no playable matches for this selection.'
+      : feed.match === 'genre' ? 'Showing other tracks in your selected genre.'
+      : feed.match === 'related' ? 'Showing tracks with related music tags.' : '';
+  } catch (error) {
     if (task.signal.aborted) return;
-    $('feedStatus').replaceChildren(e.status === 429 ? e.message+' ' : 'Could not load tracks. ', button('Retry', 'Retry loading tracks', () => fetchFeed(append)));
-    feed.more = append;
+    feed.offerStudio = !providerTracks.length;
+    $('feedStatus').replaceChildren(error.status === 429 ? error.message+' ' : 'Could not load tracks from Jamendo. ',
+      button('Retry','Retry loading tracks',() => fetchFeed(append)));
   } finally {
-    if (feed.controller === task) { feed.controller = null; $('loadMore').hidden = !feed.more; }
+    if (feed.controller === task) {
+      feed.controller = null;
+      $('loadMore').hidden = !feed.cursor;
+      renderFeed();
+    }
   }
 }
 let searchTimer, searchController;
@@ -373,15 +377,7 @@ function describeTrack(song) {
   $('playerArt').hidden = !song.image;
   if (song.image) $('playerArt').src = song.image;
 }
-function play(songs, at) {
-  if (!songs[at]) return;
-  queue = [...songs];
-  index = at;
-  const song = queue[index];
-  const generation = ++selection;
-  counted = false;
-  // Custom media may stream without CORS. Give it a plain audio element path.
-  const nextAudio = /^\d+$/.test(song.id) ? catalogAudio : customAudio;
+function useAudio(nextAudio) {
   if (nextAudio !== audio) {
     audio.pause();
     audio.removeAttribute('src');
@@ -390,6 +386,16 @@ function play(songs, at) {
     audio = nextAudio;
   }
   audio.volume = Number($('volSlider').value);
+}
+function play(songs, at) {
+  if (!songs[at]) return;
+  queue = [...songs];
+  index = at;
+  const song = queue[index];
+  const generation = ++selection;
+  counted = false;
+  // Custom media may stream without CORS. Give it a plain audio element path.
+  useAudio(/^\d+$/.test(song.id) ? catalogAudio : customAudio);
   audio.src = song.audio;
   describeTrack(song);
   $('playerBar').inert = false;
@@ -402,6 +408,7 @@ function play(songs, at) {
 }
 function togglePlay() {
   if (!queue[index]) return;
+  if (audio.error) { play(queue,index); return; }
   if (audio.paused) {
     if (context?.state === 'suspended') context.resume().catch(() => {});
     audio.play().catch(() => toast('Unable to play this stream.'));
@@ -470,7 +477,28 @@ function renderRows(container, songs, compact = false, remove) {
     return row;
   }));
 }
-function renderFeed() { renderRows($('songGrid'),feed.songs); }
+function renderFeed() {
+  feed.songs = tracks([...customTracks,...providerTracks]);
+  renderRows($('songGrid'),feed.songs);
+  $('feedTransport').hidden = !feed.songs.length;
+  $('shuffleFeed').disabled = feed.songs.length < 2;
+  $('streamLabel').hidden = !providerTracks.length;
+  $('studioPicks').hidden = !feed.offerStudio || !!feed.songs.length;
+  if (!$('studioPicks').hidden) {
+    const energyFirst = ['energetic','dance','grunge'].includes(feed.tag);
+    const first = energyFirst ? 'angry' : ['sad','ambient','relaxing','chill'].includes(feed.tag) ? 'calm' : 'joy';
+    const picks = [...starterTracks].sort((a,b) => Number(b.mood === first)-Number(a.mood === first));
+    renderRows($('studioGrid'),picks);
+  }
+}
+
+function shuffle(items) {
+  for (let i=items.length-1; i>0; i--) {
+    const j = Math.floor(Math.random()*(i+1));
+    [items[i],items[j]] = [items[j],items[i]];
+  }
+  return items;
+}
 function refreshLibrary() {
   $('favBadge').textContent = library.favourites.length;
   for (const el of all('[data-track]')) {
@@ -660,12 +688,13 @@ async function buildMix() {
   $('buildMix').disabled = true;
   $('builderStatus').textContent = 'Finding tracks…';
   try {
-    const params = { tags: MOODS[settings.mood], limit: count, speed: SPEEDS[settings.energy] };
+    const params = { speed: SPEEDS[settings.energy] };
     if (settings.language) params.lang = settings.language;
-    const { songs } = await findTracks(params, { clientId, signal: AbortSignal.any([task.signal,AbortSignal.timeout(12000)]) });
+    const { songs,match } = await discoverTracks({tag:MOODS[settings.mood],limit:count,filters:params},
+      {clientId,signal:AbortSignal.any([task.signal,AbortSignal.timeout(12000)])});
     if (task.signal.aborted) return;
     draft = songs.length ? { ...settings, data: songs, id: crypto.randomUUID(), revision: null } : null;
-    $('builderStatus').textContent = songs.length ? songs.length + ' tracks in your mix.' : 'No matches. Try another language or energy level.';
+    $('builderStatus').textContent = songs.length ? songs.length + (match === 'related' ? ' related tracks in your mix.' : ' tracks in your mix.') : 'No matches. Try another language or energy level.';
     $('copyMix').hidden = true;
     renderDraft();
   } catch {
@@ -869,6 +898,8 @@ async function recoverStream() {
     if (generation !== selection) return;
     queue[index] = refreshed;
     describeTrack(refreshed);
+    // A CDN can allow ordinary media playback without allowing Web Audio analysis.
+    useAudio(customAudio);
     audio.src = refreshed.audio;
     await audio.play();
   } catch { if (generation === selection) toast('This stream is unavailable. Choose another track.'); }
@@ -1026,11 +1057,11 @@ async function init() {
   $('copyMix').addEventListener('click', () => saveDraft(true));
   $('moreCustom').addEventListener('click',() => customPage(customGeneration));
   for (const [kind, { more }] of Object.entries(adminLists)) $(more).addEventListener('click', () => moreAdmin(kind));
+  $('browseCatalogue').addEventListener('click',() => selectFeed(''));
+  $('playFeed').addEventListener('click',() => play(feed.songs,0));
+  $('shuffleFeed').addEventListener('click',() => play(shuffle([...feed.songs]),0));
   $('shuffleMix').addEventListener('click',() => {
-    for (let i=draft.data.length-1; i>0; i--) {
-      const j = Math.floor(Math.random()*(i+1));
-      [draft.data[i],draft.data[j]] = [draft.data[j],draft.data[i]];
-    }
+    shuffle(draft.data);
     renderDraft();
   });
   $('clearMix').addEventListener('click',() => { invalidateBuild(); draft = null; renderDraft(); });

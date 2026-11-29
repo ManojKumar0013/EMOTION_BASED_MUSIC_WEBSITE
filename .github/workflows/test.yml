@@ -52,14 +52,14 @@ jobs:
       - name: Sample public Jamendo catalogue and stream separately from fixture tests
         run: |
           node --input-type=module <<'JS'
-          import { findTracks } from './catalog.js';
-          let sample;
-          for (const [label,filters] of [['Happy mood',{tags:'happy'}],['Unfiltered',{}]]) {
-            const {songs,count} = await findTracks({...filters,limit:10},{signal:AbortSignal.timeout(8000)});
-            console.log(label+' sample:',count,'catalogue records,',songs.length,'playable HTTPS tracks.');
-            if (songs.length) { sample = songs[0]; break; }
-          }
-          if (!sample) throw Error('Both samples returned zero playable tracks.');
+          import { discoverTracks } from './catalog.js';
+          const probe = tag => discoverTracks({tag,limit:5},{signal:AbortSignal.timeout(12000)});
+          const angry = await probe('energetic');
+          console.log('Angry:',angry.match,angry.songs.length,'stream records.');
+          const broad = await probe('');
+          console.log('Browse all music:',broad.songs.length,'stream records.');
+          const sample = angry.songs[0] || broad.songs[0];
+          if (!sample) throw Error('Live catalogue currently has no playable sample.');
           const response = await fetch(sample.audio,{method:'HEAD',signal:AbortSignal.timeout(8000)});
           console.log('Catalogue returned a playable record. Stream HEAD HTTP',response.status);
           if (!response.ok) process.exitCode = 1;
