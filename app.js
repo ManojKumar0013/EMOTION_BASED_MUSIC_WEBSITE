@@ -192,7 +192,7 @@ function toggleProfile() {
   $('avatarBtn').setAttribute('aria-expanded', String(open));
   if (open) $('profileDrop').querySelector('button').focus();
 }
-function navTo(next) {
+function navTo(next, resetScroll = true) {
   if (!$('page-' + next) || (next === 'admin' && !user?.isAdmin)) return;
   page = next;
   feed.autoplayAt = null;
@@ -201,7 +201,7 @@ function navTo(next) {
   closeSearch();
   all('.page').forEach(el => el.classList.toggle('active', el.id === 'page-' + page));
   all('.sidebar-item').forEach(el => el.classList.toggle('active', el.id === 'snav-' + page));
-  document.querySelector('.page-scroll').scrollTop = 0;
+  if (resetScroll) document.querySelector('.page-scroll').scrollTop = 0;
   refreshLibrary();
   if (page === 'favorites' && user) checkIdentity();
   if (page === 'admin') refreshAdmin();
@@ -216,7 +216,7 @@ async function signOut() {
 
 const feed = { tag: null, mood: '', songs: [], cursor: null, match: 'exact', controller: null };
 function selectFeed(key, preset = false) {
-  navTo('home');
+  navTo('home',false);
   feed.tag = key ? (preset ? presets[key] : MOODS[key]) : '';
   if (!key) $('genreFilter').value = '';
   feed.mood = preset ? '' : key;
@@ -235,7 +235,7 @@ function selectFeed(key, preset = false) {
   $('songSectionTitle').textContent = preset ? key + ' playlist' : key ? 'Songs for ' + moodName(key) : 'All music';
   $('songsSection').hidden = false;
   fetchFeed(false,Boolean(key && $('moodAutoplay').checked));
-  $('songsSection').scrollIntoView({ block: 'start', behavior: reduceMotion.matches ? 'instant' : 'smooth' });
+  $('songsSection').scrollIntoView({block:'start',behavior:'instant'});
 }
 async function customPage(generation) {
   const button = $('moreCustom');

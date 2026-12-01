@@ -616,7 +616,9 @@ def instant_mood_mix(page):
     moods = dict(joy="Afterglow", sad="Rain on Glass", angry="Redline", fear="Low Lantern",
                  calm="Night Tide", excited="Pulse Arcade", disgust="Frayed Signal", love="Velvet Letters")
     for mood,title in moods.items():
-        page.locator(f"button[data-mood={mood}]").click()
+        mood_button = page.locator(f"button[data-mood={mood}]")
+        mood_button.click()
+        expect(mood_button).to_have_attribute("aria-pressed","true")
         expect(grid.locator(".song-name").first).to_have_text(title)
         expect(page.locator("#cardTitle")).to_have_text(title)
         expect(page.locator("#cardPlay")).to_have_attribute("aria-label","Pause track")
