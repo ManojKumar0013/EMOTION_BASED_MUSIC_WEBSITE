@@ -34,12 +34,21 @@ const relatedTags = {
   retro:'disco funk synthpop'
 };
 
+// Tempo metadata remains available when the provider's tag index has no hits.
+const moodTempo = {
+  happy:'high', sad:'low', energetic:'high', ambient:'verylow', relaxing:'low',
+  dance:'veryhigh', grunge:'high', romantic:'low', chill:'low', retro:'medium'
+};
+
 export async function discoverTracks({tag, genre = '', filters = {}, limit = 20, cursor}, options = {}) {
   const candidates = tag ? [
     {params:{tags:[tag,genre].filter(Boolean).join(' ')}, match:'exact'},
     genre ? {params:{tags:genre}, match:'genre'}
       : {params:{fuzzytags:relatedTags[tag] || tag}, match:'related'}
   ] : [{params:genre ? {tags:genre} : {},match:'exact'}];
+  if (!genre && moodTempo[tag]) {
+    candidates.push({params:{speed:filters.speed || moodTempo[tag]}, match:'tempo'});
+  }
   const start = cursor?.stage ?? 0;
   for (let stage = start; stage < candidates.length; stage++) {
     const {params,match} = candidates[stage];

@@ -59,5 +59,16 @@
 }
 
 #feedTransport { margin-bottom:12px; }
-#studioPicks { margin-top:16px; }
-#studioPicks .section-sub { margin:4px 0 14px; }
+#feedStatus { color:var(--text2); margin:0 0 12px; }
+.mood-picker .section-hdr { flex-wrap:wrap; gap:10px; }
+.mood-autoplay { display:inline-flex; align-items:center; gap:8px; min-height:38px; font-size:14px; cursor:pointer; }
+.mood-autoplay input { width:18px; height:18px; }
+.queue-panel { margin-top:16px; border-top:1px solid #c9bfce; padding-top:8px; font-size:14px; }
+.queue-panel summary { padding:9px 0; font-weight:600; cursor:pointer; }
+.repeat-control { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.repeat-control select { font:inherit; border-radius:8px; padding:5px 8px; color:#403347; background:#f6f2f5; border:1px solid #b5a9bd; }
+.queue-panel ol { max-height:190px; overflow:auto; margin:8px 0 0; padding-left:26px; }
+.queue-panel li::marker { color:#71627a; font-variant-numeric:tabular-nums; }
+.queue-panel li button { width:100%; height:auto; min-height:36px; text-align:left; padding:7px;
+  display:block; border:0; border-radius:6px; overflow-wrap:anywhere; color:#493959; font:inherit; }
+.queue-panel button[aria-current=true] { font-weight:700; background:#dad1e3; }

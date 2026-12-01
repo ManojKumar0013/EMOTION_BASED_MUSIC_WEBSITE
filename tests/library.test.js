@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { change, emptyLibrary, playlist, restore, tracks } from '../core.js';
+import { change, emptyLibrary, MOODS, playlist, restore, studioMix, tracks } from '../core.js';
 import { discoverTracks, findTracks, refreshTrack } from '../catalog.js';
 
 const sample = { id:1, name:'Before dawn', artist:'NexTune', audio:'https://example.org/song.mp3' };
@@ -121,4 +121,37 @@ test('genre fallback keeps the genre and throttling stops further searches',asyn
   throttled = true;
   await assert.rejects(request(),{status:429});
   assert.deepEqual(calls,['energetic jazz','jazz','energetic jazz']);
+});
+
+test('every mood has a distinct Studio opener that survives library restoration', () => {
+  for (const [mood,tag] of Object.entries(MOODS)) {
+    const mix = studioMix(tag);
+    assert.equal(mix.length,3);
+    assert.equal(mix[0].mood,mood);
+    assert.deepEqual(restore({favourites:mix}).favourites,mix);
+    assert.ok(studioMix(tag,'rock').every(s => s.genres.includes('rock')));
+  }
+  for (const tag of ['happy','energetic','chill','dance','world','romantic','children','retro']) {
+    assert.equal(studioMix(tag).length,3);
+  }
+  assert.deepEqual(studioMix('energetic','classical'),[]);
+});
+
+test('tempo discovery keeps language, explicit energy and raw page offsets', async t => {
+  const calls = [];
+  t.mock.method(globalThis,'fetch',async url => {
+    const params = Object.fromEntries(url.searchParams);
+    calls.push(params);
+    const results = params.tags || params.fuzzytags ? [] : [sample];
+    return Response.json({headers:{status:'success'},results});
+  });
+  const mix = {tag:'energetic',limit:1,filters:{lang:'te',speed:'medium'}};
+  const result = await discoverTracks(mix);
+  assert.equal(result.match,'tempo');
+  assert.deepEqual(result.next,{stage:2,offset:1});
+  await discoverTracks({...mix,cursor:result.next});
+  assert.ok(calls.every(p => p.lang === 'te' && p.speed === 'medium'));
+  assert.deepEqual(calls.map(p => p.offset),['0','0','0','1']);
+  await discoverTracks({tag:'energetic'});
+  assert.equal(calls.at(-1).speed,'high');
 });

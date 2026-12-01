@@ -4,15 +4,34 @@ export const SPEEDS = ['', 'verylow', 'low', 'medium', 'high', 'veryhigh'];
 export const hasMood = mood => typeof mood === 'string' && Object.hasOwn(MOODS, mood);
 export const emptyLibrary = () => ({ favourites: [], recent: [], moods: [], plays: 0, playlists: [] });
 
-// Stable IDs keep bundled recordings portable across localhost, Pages and Vercel.
-export const starterTracks = [
-  {id:'nextune-afterglow', name:'Afterglow', artist:'NexTune Studio', mood:'joy',
-    audio:'media/afterglow.mp3', image:'media/afterglow.webp', duration:22.83},
-  {id:'nextune-night-tide', name:'Night Tide', artist:'NexTune Studio', mood:'calm',
-    audio:'media/night-tide.mp3', image:'media/night-tide.webp', duration:26.76},
-  {id:'nextune-redline', name:'Redline', artist:'NexTune Studio', mood:'angry',
-    audio:'media/redline.mp3', image:'media/redline.webp', duration:15.83}
+// Relative paths let the same library play on root hosts and GitHub Pages.
+const recordings = [
+  ['afterglow', 'Afterglow', 'joy', 22.83, 'afterglow', ['pop', 'electronic']],
+  ['night-tide', 'Night Tide', 'calm', 26.76, 'night-tide', ['ambient']],
+  ['redline', 'Redline', 'angry', 15.83, 'redline', ['electronic']],
+  ['rain-on-glass', 'Rain on Glass', 'sad', 52.53, 'night-tide', ['ambient']],
+  ['low-lantern', 'Low Lantern', 'fear', 58.47, 'night-tide', ['ambient', 'electronic']],
+  ['pulse-arcade', 'Pulse Arcade', 'excited', 48.45, 'afterglow', ['electronic', 'pop']],
+  ['frayed-signal', 'Frayed Signal', 'disgust', 53.43, 'redline', ['rock', 'electronic']],
+  ['velvet-letters', 'Velvet Letters', 'love', 36.29, 'afterglow', ['jazz']]
 ];
+export const starterTracks = recordings.map(([slug, name, mood, duration, sleeve, genres]) => ({
+  id:'nextune-' + slug, name, artist:'NexTune Studio', mood, duration, genres,
+  audio:'media/' + slug + '.mp3', image:'media/' + sleeve + '.webp'
+}));
+
+const studioMoods = {
+  happy:['joy','excited','love'], sad:['sad','calm','love'], energetic:['angry','disgust','excited'],
+  ambient:['fear','calm','sad'], relaxing:['calm','sad','fear'], dance:['excited','joy','angry'],
+  grunge:['disgust','angry','fear'], romantic:['love','sad','joy'], chill:['calm','love','sad'],
+  world:['joy','calm','excited'], children:['joy','excited','calm'], retro:['excited','love','joy']
+};
+
+export function studioMix(tag, genre = '') {
+  const moods = studioMoods[tag];
+  const mix = moods ? moods.map(mood => starterTracks.find(song => song.mood === mood)) : starterTracks;
+  return mix.filter(song => !genre || song.genres.includes(genre));
+}
 
 export function httpsUrl(value) {
   if (typeof value !== 'string') return '';
