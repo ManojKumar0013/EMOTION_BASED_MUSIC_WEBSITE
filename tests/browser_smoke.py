@@ -535,6 +535,17 @@ def check_discovery(page):
 def seek_bundled_audio(base, browser):
     page = browser.new_page()
     page.route("https://fonts.**/*", lambda r: r.abort())
+    page.add_init_script("""(() => {
+      const play = HTMLMediaElement.prototype.play;
+      let starts = 0;
+      HTMLMediaElement.prototype.play = function() {
+        this.addEventListener('playing', () => {
+          document.body.dataset.audioStarts = String(++starts);
+        }, {once:true});
+        return play.call(this);
+      };
+    })()""")
+    page.route("https://api.jamendo.com/**", lambda route: route.fulfill(json={"headers":{"status":"success"},"results":[]}))
     page.goto(base)
     page.locator("#cardPlay").click()
     expect(page.locator("#cardPlay")).to_have_attribute("aria-label", "Pause track")
@@ -548,6 +559,27 @@ def seek_bundled_audio(base, browser):
     expect(page.locator("#cardElapsed")).to_have_text("0:11")
     slider.press("Home")
     expect(page.locator("#seekCurrent")).to_have_text("0:00")
+    page.locator("button[data-mood=angry]").click()
+    page.locator("#playFeed").click()
+    expect(page.locator("body")).to_have_attribute("data-audio-starts","2")
+    page.locator("#queuePanel summary").click()
+    last = page.locator("#queueList button").last
+    last.click()
+    expect(page.locator("body")).to_have_attribute("data-audio-starts","3")
+    # A plain Python static handler cannot satisfy MP3 byte-range seeks.
+    for mode,title,count in [("track","Pulse Arcade","4"),("queue","Redline","5")]:
+        page.locator("#repeatMode").select_option(mode)
+        slider.focus()
+        slider.press("End")
+        expect(page.locator("body")).to_have_attribute("data-audio-starts",count)
+        expect(page.locator("#cardTitle")).to_have_text(title)
+        expect(page.locator("#cardPlay")).to_have_attribute("aria-label","Pause track")
+    page.locator("#repeatMode").select_option("off")
+    last.click()
+    expect(page.locator("body")).to_have_attribute("data-audio-starts","6")
+    slider.press("End")
+    expect(page.locator("#cardPlay")).to_have_attribute("aria-label","Play track")
+    expect(page.locator("#cardTitle")).to_have_text("Pulse Arcade")
     page.close()
 
 
@@ -576,18 +608,6 @@ def instant_mood_mix(page):
     expect(page.locator("#queueList button").last).to_have_attribute("aria-current","true")
     expect(page.locator("#cardNext")).to_be_disabled()
     slider = page.locator("#cardSeek")
-    for mode,title in [("track","Pulse Arcade"),("queue","Redline")]:
-        page.locator("#repeatMode").select_option(mode)
-        expect(slider).to_be_enabled()
-        slider.evaluate("el => {el.value=99.7; el.dispatchEvent(new Event('input'));}")
-        page.wait_for_function("Number(document.querySelector('#cardSeek').value) < 10 && !document.querySelector('#cardSeek').disabled")
-        expect(page.locator("#cardTitle")).to_have_text(title)
-        expect(page.locator("#cardPlay")).to_have_attribute("aria-label","Pause track")
-    page.locator("#repeatMode").select_option("off")
-    page.locator("#queueList button").last.click()
-    expect(slider).to_be_enabled()
-    slider.evaluate("el => {el.value=99.7; el.dispatchEvent(new Event('input'));}")
-    expect(page.locator("#cardPlay")).to_have_attribute("aria-label","Play track")
     page.locator("#queuePanel summary").click()
     page.locator("#browseCatalogue").click()
     expect(page.locator("#songSectionTitle")).to_have_text("All music")
@@ -610,6 +630,13 @@ def instant_mood_mix(page):
     page.reload()
     expect(page.locator("#moodAutoplay")).to_be_checked()
     page.locator("#moodAutoplay").uncheck()
+    page.route("https://api.jamendo.com/**", lambda route: route.fulfill(status=503, body="unavailable", headers={"Access-Control-Allow-Origin":"*"}))
+    page.locator("#searchInput").fill("redline")
+    expect(page.get_by_role("button",name="Retry search")).to_be_visible()
+    page.get_by_role("button",name="Play Redline by NexTune Studio").click()
+    expect(page.locator("#cardTitle")).to_have_text("Redline")
+    expect(page.locator("#cardPlay")).to_have_attribute("aria-label","Pause track")
+    expect(page.locator("#searchResults")).to_be_hidden()
 
 
 def static_project_pages(browser):

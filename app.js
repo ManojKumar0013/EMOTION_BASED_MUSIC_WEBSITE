@@ -316,20 +316,37 @@ function search() {
   const controller = new AbortController();
   searchController = controller;
   const drop = $('searchResults');
-  drop.replaceChildren(node('p', 'sr-empty', 'Searching…'));
+  const needle = query.toLowerCase();
+  const matches = starterTracks.filter(song => (song.name+' '+song.artist).toLowerCase().includes(needle));
+  const status = node('p','sr-empty','Searching Jamendo…');
+  function searchItem(song,i) {
+    const item = button('', 'Play '+song.name+' by '+song.artist, () => {
+      play(matches,i);
+      $('searchInput').focus();
+      closeSearch();
+    }, 'sr-item');
+    item.append(art(song,'sr-art'),node('span','sr-title',song.name),node('span','sr-artist',song.artist));
+    return item;
+  }
+  drop.replaceChildren(...matches.map(searchItem));
   drop.classList.add('open');
+  if (matches.length >= 8) return;
+  drop.append(status);
   searchTimer = setTimeout(async () => {
     try {
-      const { songs } = await findTracks({ search: query, limit: 8 }, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]), clientId });
+      const {songs} = await findTracks({ search:query, limit:8-matches.length },
+        {signal:AbortSignal.any([controller.signal,AbortSignal.timeout(12000)]),clientId});
       if (controller.signal.aborted) return;
-      drop.replaceChildren(...songs.map((s,i) => {
-        const item = button('', 'Play ' + s.name + ' by ' + s.artist, () => { play(songs,i); closeSearch(); $('searchInput').focus(); }, 'sr-item');
-        item.append(art(s,'sr-art'), node('span','sr-title',s.name), node('span','sr-artist',s.artist));
-        return item;
-      }));
-      if (!songs.length) drop.append(node('p','sr-empty','No matching tracks.'));
+      status.remove();
+      for (const song of songs) {
+        if (matches.some(match => match.id === song.id)) continue;
+        matches.push(song);
+        drop.append(searchItem(song,matches.length-1));
+      }
+      if (!matches.length) drop.append(node('p','sr-empty','No matching tracks.'));
     } catch {
-      if (!controller.signal.aborted) drop.replaceChildren(node('p','sr-empty','Search unavailable.'), button('Retry','Retry search',search));
+      if (controller.signal.aborted) return;
+      status.replaceChildren('Jamendo search is unavailable. ',button('Retry','Retry search',search));
     }
   }, 300);
 }
