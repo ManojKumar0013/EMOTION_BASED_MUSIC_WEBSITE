@@ -6,7 +6,7 @@
   <meta name="description" content="Discover independent music by mood, build playlists and save your favourite tracks with NexTune."/>
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' https:; media-src 'self' https:; connect-src 'self' https://api.jamendo.com; base-uri 'none'; form-action 'self'"/>
   <title>NexTune — Emotion Based Music Recommendation</title>
-  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=Nunito:wght@300;400;500;600;700;800;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet"/>
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=Nunito:wght@300;400;500;600;700;800;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" media="print" id="webFonts"/>
   <link rel="stylesheet" href="style.css" />
   <link rel="stylesheet" href="player-card.css" />
 </head>
@@ -265,10 +265,18 @@
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 5v14M5 5l11 7-11 7Z"/></svg>
             </button>
           </div>
+          <details id="queuePanel" class="queue-panel">
+            <summary>Playback queue</summary>
+            <label class="repeat-control" for="repeatMode">Repeat
+              <select id="repeatMode"><option value="off">Off</option><option value="track">Current track</option><option value="queue">Whole queue</option></select>
+            </label>
+            <ol id="queueList" aria-label="Playback order"></ol>
+          </details>
         </section>
         <div class="mood-picker">
         <div class="section-hdr">
           <h2 class="section-title">Choose Your Mood</h2>
+          <label class="mood-autoplay"><input id="moodAutoplay" type="checkbox"> Play on mood selection</label>
 
         </div>
 
@@ -384,14 +392,10 @@
             <button type="button" class="btn btn-outline" id="shuffleFeed">Shuffle</button>
           </div>
           <p id="feedStatus" role="status"></p>
+          <button type="button" class="btn btn-outline" id="clearGenre" hidden>Clear genre filter</button>
           <button type="button" class="btn btn-outline" id="browseCatalogue" hidden>Browse all music</button>
           <div class="song-grid" id="songGrid" role="list"></div>
 
-          <section id="studioPicks" aria-labelledby="studioHeading" hidden>
-            <h3 class="section-title" id="studioHeading">From NexTune Studio</h3>
-            <p class="section-sub">These instrumentals play directly from NexTune.</p>
-            <div class="song-grid" id="studioGrid" role="list"></div>
-          </section>
           <p class="stream-label" id="streamLabel" hidden>
             🎵 Streaming via <strong>Jamendo</strong> · Free &amp; legal music
           </p>

@@ -111,17 +111,17 @@ def run(base, browser, env):
     joy.press("Enter")
     expect(joy).to_have_attribute("aria-pressed", "true")
     try:
-        expect(page.locator("#songGrid article")).to_have_count(20)
+        expect(page.locator("#songGrid article")).to_have_count(23)
     except AssertionError:
         print("First feed", {"requests": len(calls), "status": page.locator("#feedStatus").inner_text(), "page_errors": errors})
         raise
-    page.locator("#songGrid .song-fav-btn").first.click()
+    page.locator("#songGrid article").filter(has_text="happy 0").locator(".song-fav-btn").click()
     expect(page.locator("#favBadge")).to_have_text("1")
     page.locator("#loadMore").click()
-    expect(page.locator("#songGrid article")).to_have_count(21)
+    expect(page.locator("#songGrid article")).to_have_count(24)
     expect(page.locator("#loadMore")).to_be_hidden()
     assert calls[-1]["offset"] == ["20"]
-    page.locator("#songGrid .song-play-btn").first.click()
+    page.get_by_role("button", name="Play happy 0", exact=True).click()
     expect(page.locator("#playBtn")).to_have_attribute("aria-label", "Pause")
     expect(page.locator("#playerTitle")).to_have_text("happy 0")
     expect(page.locator("#cardTitle")).to_have_text("happy 0")
@@ -236,9 +236,9 @@ def run(base, browser, env):
 
     page.route("**/api/library", lose_first_play_response)
     page.locator("button[data-mood=joy]").click()
-    page.locator("#songGrid .song-fav-btn").first.click()
+    page.locator("#songGrid article").filter(has_text="happy 0").locator(".song-fav-btn").click()
     expect(page.locator("#favBadge")).to_have_text("1")
-    page.locator("#songGrid .song-play-btn").first.click()
+    page.get_by_role("button", name="Play happy 0", exact=True).click()
     expect(page.locator("#playBtn")).to_have_attribute("aria-label", "Pause")
     nav("playlist-builder")
     page.locator("#builderName").fill("Across devices")
@@ -428,6 +428,7 @@ def run(base, browser, env):
     expect(page.locator("#adminInbox")).to_contain_text("A local listening note")
     change_role("revoke-admin")
     visitor = browser.new_context()
+    visitor.route("https://fonts.**/*", lambda route: route.abort())
     reset_page = visitor.new_page()
     reset_page.goto(base + "/login.html")
     reset_page.get_by_role("link", name="Forgot your password?").click()
@@ -507,39 +508,44 @@ def check_favourite_sync(page, device, base):
 def check_discovery(page):
     page.locator("button[data-mood=angry]").click()
     expect(page.locator("#feedStatus")).to_contain_text("related")
-    expect(page.locator("#songGrid article")).to_have_count(20)
+    expect(page.locator("#songGrid article")).to_have_count(23)
     page.locator("#playFeed").click()
-    expect(page.locator("#playerTitle")).to_have_text("rock metal punk 0")
+    expect(page.locator("#playerTitle")).to_have_text("Redline")
     page.locator("#loadMore").click()
-    expect(page.locator("#songGrid article")).to_have_count(21)
+    expect(page.locator("#songGrid article")).to_have_count(24)
     original_order = page.locator("#songGrid .song-name").all_text_contents()
     page.locator("#shuffleFeed").click()
-    expect(page.locator("#cardPosition")).to_have_text("1 / 21")
+    expect(page.locator("#cardPosition")).to_have_text("1 / 24")
     assert page.locator("#playerTitle").inner_text() in original_order
     assert page.locator("#songGrid .song-name").all_text_contents() == original_order
     page.locator("button[data-mood=disgust]").click()
-    expect(page.locator("#studioPicks")).to_be_visible()
-    expect(page.locator("#studioGrid .song-name").first).to_have_text("Redline")
-    expect(page.locator("#streamLabel")).to_be_hidden()
+    expect(page.locator("#feedStatus")).to_contain_text("similar tempo")
+    expect(page.locator("#songGrid .song-name").first).to_have_text("Frayed Signal")
+    expect(page.locator("#streamLabel")).to_be_visible()
     page.get_by_role("button",name="Play Redline",exact=True).click()
     expect(page.locator("#cardPlay")).to_have_attribute("aria-label","Pause track")
     expect(page.locator("#cardTitle")).to_have_text("Redline")
-    page.get_by_role("button",name="Browse all music").click()
-    expect(page.locator("#songSectionTitle")).to_have_text("All music")
-    expect(page.locator("#songGrid article")).to_have_count(20)
-    expect(page.locator("#cardTitle")).to_have_text("Redline")
     page.locator("button[data-mood=sad]").click()
-    expect(page.locator("#studioPicks")).to_be_visible()
-    expect(page.locator("#studioGrid .song-name").first).to_have_text("Night Tide")
+    expect(page.locator("#songGrid .song-name").first).to_have_text("Rain on Glass")
     page.get_by_role("button",name="Retry loading tracks").click()
-    expect(page.locator("#songGrid .song-name").first).to_have_text("sad 0")
-    expect(page.locator("#studioPicks")).to_be_hidden()
+    expect(page.locator("#songGrid .song-name")).to_contain_text(["sad 0"])
     expect(page.locator("#cardTitle")).to_have_text("Redline")
 
 
 def seek_bundled_audio(base, browser):
     page = browser.new_page()
     page.route("https://fonts.**/*", lambda r: r.abort())
+    page.add_init_script("""(() => {
+      const play = HTMLMediaElement.prototype.play;
+      let starts = 0;
+      HTMLMediaElement.prototype.play = function() {
+        this.addEventListener('playing', () => {
+          document.body.dataset.audioStarts = String(++starts);
+        }, {once:true});
+        return play.call(this);
+      };
+    })()""")
+    page.route("https://api.jamendo.com/**", lambda route: route.fulfill(json={"headers":{"status":"success"},"results":[]}))
     page.goto(base)
     page.locator("#cardPlay").click()
     expect(page.locator("#cardPlay")).to_have_attribute("aria-label", "Pause track")
@@ -553,7 +559,86 @@ def seek_bundled_audio(base, browser):
     expect(page.locator("#cardElapsed")).to_have_text("0:11")
     slider.press("Home")
     expect(page.locator("#seekCurrent")).to_have_text("0:00")
+    page.locator("button[data-mood=angry]").click()
+    page.locator("#playFeed").click()
+    expect(page.locator("body")).to_have_attribute("data-audio-starts","2")
+    page.locator("#queuePanel summary").click()
+    last = page.locator("#queueList button").last
+    last.click()
+    expect(page.locator("body")).to_have_attribute("data-audio-starts","3")
+    # A plain Python static handler cannot satisfy MP3 byte-range seeks.
+    for mode,title,count in [("track","Pulse Arcade","4"),("queue","Redline","5")]:
+        page.locator("#repeatMode").select_option(mode)
+        slider.focus()
+        slider.press("End")
+        expect(page.locator("body")).to_have_attribute("data-audio-starts",count)
+        expect(page.locator("#cardTitle")).to_have_text(title)
+        expect(page.locator("#cardPlay")).to_have_attribute("aria-label","Pause track")
+    page.locator("#repeatMode").select_option("off")
+    last.click()
+    expect(page.locator("body")).to_have_attribute("data-audio-starts","6")
+    slider.press("End")
+    expect(page.locator("#cardPlay")).to_have_attribute("aria-label","Play track")
+    expect(page.locator("#cardTitle")).to_have_text("Pulse Arcade")
     page.close()
+
+
+def instant_mood_mix(page):
+    held = []
+    page.route("https://api.jamendo.com/**", lambda route: held.append(route))
+    grid = page.locator("#songGrid")
+    with page.expect_request(lambda req: "api.jamendo.com" in req.url):
+        page.locator("button[data-mood=angry]").click()
+    expect(grid.locator(".song-name")).to_have_text(["Redline", "Frayed Signal", "Pulse Arcade"])
+    expect(page.locator("#cardTitle")).to_have_text("Redline")
+    expect(page.locator("#cardPlay")).to_have_attribute("aria-label", "Play track")
+    opener = grid.get_by_role("button", name="Play Redline", exact=True)
+    opener.focus()
+    empty = {"headers":{"status":"success"}, "results":[]}
+    page.unroute("https://api.jamendo.com/**")
+    page.route("https://api.jamendo.com/**", lambda r: r.fulfill(json=empty))
+    held[0].fulfill(json=empty)
+    expect(page.locator("#feedStatus")).to_contain_text("Studio mix is ready")
+    expect(opener).to_be_focused()
+    page.locator("#playFeed").click()
+    expect(page.locator("#cardPlay")).to_have_attribute("aria-label","Pause track")
+    page.locator("#queuePanel summary").click()
+    expect(page.locator("#queueList button")).to_have_count(3)
+    page.locator("#queueList button").last.click()
+    expect(page.locator("#queueList button").last).to_have_attribute("aria-current","true")
+    expect(page.locator("#cardNext")).to_be_disabled()
+    slider = page.locator("#cardSeek")
+    page.locator("#queuePanel summary").click()
+    page.locator("#browseCatalogue").click()
+    expect(page.locator("#songSectionTitle")).to_have_text("All music")
+    expect(grid.locator("article")).to_have_count(8)
+    page.locator("#moodAutoplay").check()
+    moods = dict(joy="Afterglow", sad="Rain on Glass", angry="Redline", fear="Low Lantern",
+                 calm="Night Tide", excited="Pulse Arcade", disgust="Frayed Signal", love="Velvet Letters")
+    for mood,title in moods.items():
+        mood_button = page.locator(f"button[data-mood={mood}]")
+        mood_button.click()
+        expect(mood_button).to_have_attribute("aria-pressed","true")
+        expect(grid.locator(".song-name").first).to_have_text(title)
+        expect(page.locator("#cardTitle")).to_have_text(title)
+        expect(page.locator("#cardPlay")).to_have_attribute("aria-label","Pause track")
+        expect(slider).to_be_enabled()
+    page.locator("#genreFilter").select_option("classical")
+    expect(grid.locator("article")).to_have_count(0)
+    page.locator("#clearGenre").click()
+    expect(grid.locator(".song-name").first).to_have_text("Velvet Letters")
+    page.locator("#homePresets").get_by_role("button",name="Workout playlist").click()
+    expect(page.locator("#cardTitle")).to_have_text("Redline")
+    page.reload()
+    expect(page.locator("#moodAutoplay")).to_be_checked()
+    page.locator("#moodAutoplay").uncheck()
+    page.route("https://api.jamendo.com/**", lambda route: route.fulfill(status=503, body="unavailable", headers={"Access-Control-Allow-Origin":"*"}))
+    page.locator("#searchInput").fill("redline")
+    expect(page.get_by_role("button",name="Retry search")).to_be_visible()
+    page.get_by_role("button",name="Play Redline by NexTune Studio").click()
+    expect(page.locator("#cardTitle")).to_have_text("Redline")
+    expect(page.locator("#cardPlay")).to_have_attribute("aria-label","Pause track")
+    expect(page.locator("#searchResults")).to_be_hidden()
 
 
 def static_project_pages(browser):
@@ -593,6 +678,7 @@ def static_project_pages(browser):
                 expect(page.locator("#cardTitle")).to_have_text("Afterglow")
                 page.locator("[data-action=stopAudio]").click()
                 expect(page.locator("#cardSeek")).to_be_disabled()
+                instant_mood_mix(page)
                 assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
                 page.locator("#avatarBtn").click()
                 page.locator("#profileDrop").get_by_role("link", name="Log in").click()

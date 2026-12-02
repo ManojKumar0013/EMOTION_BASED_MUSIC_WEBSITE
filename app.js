@@ -1,5 +1,5 @@
 import { requestApi } from './api.js';
-import { MOODS, LANGUAGES, SPEEDS, emptyLibrary, change, restore, tracks, playlist, starterTracks } from './core.js';
+import { MOODS, LANGUAGES, SPEEDS, emptyLibrary, change, restore, tracks, playlist, starterTracks, studioMix } from './core.js';
 import { DEFAULT_CLIENT_ID, discoverTracks, findTracks, refreshTrack } from './catalog.js';
 
 const $ = id => document.getElementById(id);
@@ -192,15 +192,16 @@ function toggleProfile() {
   $('avatarBtn').setAttribute('aria-expanded', String(open));
   if (open) $('profileDrop').querySelector('button').focus();
 }
-function navTo(next) {
+function navTo(next, resetScroll = true) {
   if (!$('page-' + next) || (next === 'admin' && !user?.isAdmin)) return;
   page = next;
+  feed.autoplayAt = null;
   closeSidebar();
   closeProfile();
   closeSearch();
   all('.page').forEach(el => el.classList.toggle('active', el.id === 'page-' + page));
   all('.sidebar-item').forEach(el => el.classList.toggle('active', el.id === 'snav-' + page));
-  document.querySelector('.page-scroll').scrollTop = 0;
+  if (resetScroll) document.querySelector('.page-scroll').scrollTop = 0;
   refreshLibrary();
   if (page === 'favorites' && user) checkIdentity();
   if (page === 'admin') refreshAdmin();
@@ -215,7 +216,7 @@ async function signOut() {
 
 const feed = { tag: null, mood: '', songs: [], cursor: null, match: 'exact', controller: null };
 function selectFeed(key, preset = false) {
-  navTo('home');
+  navTo('home',false);
   feed.tag = key ? (preset ? presets[key] : MOODS[key]) : '';
   if (!key) $('genreFilter').value = '';
   feed.mood = preset ? '' : key;
@@ -233,8 +234,8 @@ function selectFeed(key, preset = false) {
   }
   $('songSectionTitle').textContent = preset ? key + ' playlist' : key ? 'Songs for ' + moodName(key) : 'All music';
   $('songsSection').hidden = false;
-  fetchFeed(false);
-  $('songsSection').scrollIntoView({ block: 'start', behavior: reduceMotion.matches ? 'instant' : 'smooth' });
+  fetchFeed(false,Boolean(key && $('moodAutoplay').checked));
+  $('songsSection').scrollIntoView({block:'start',behavior:'instant'});
 }
 async function customPage(generation) {
   const button = $('moreCustom');
@@ -242,7 +243,7 @@ async function customPage(generation) {
   try {
     const page = await api('songs?mood='+encodeURIComponent(feed.mood)+(customCursor ? '&before='+customCursor : ''));
     if (customGeneration !== generation) return;
-    customTracks = tracks([...customTracks,...page.items]);
+    customTracks = mergeSongs([...customTracks,...tracks(page.items)]);
     customCursor = page.next;
     button.textContent = 'More custom tracks';
     button.hidden = !customCursor;
@@ -253,12 +254,13 @@ async function customPage(generation) {
     button.hidden = false;
   } finally { if (customGeneration === generation) button.disabled = false; }
 }
-async function fetchFeed(append) {
+async function fetchFeed(append, autoplay = false) {
   if (feed.tag === null || (append && (!feed.cursor || feed.controller))) return;
   feed.controller?.abort();
   const task = new AbortController();
   feed.controller = task;
   if (!append) {
+    feed.autoplayAt = autoplay ? selection : null;
     customGeneration++;
     customCursor = null;
     $('moreCustom').hidden = true;
@@ -266,29 +268,32 @@ async function fetchFeed(append) {
     providerTracks = [];
     feed.cursor = null;
     feed.match = 'exact';
+    feed.studio = studioMix(feed.tag,$('genreFilter').value);
     if (onlineAccounts && feed.mood && !$('genreFilter').value) customPage(customGeneration);
   }
-  feed.offerStudio = false;
+  $('clearGenre').hidden = true;
   $('browseCatalogue').hidden = true;
-  $('feedStatus').textContent = 'Loading tracks…';
+  $('feedStatus').textContent = feed.studio.length ? 'Studio tracks ready. Finding more music…' : 'Finding music…';
   $('loadMore').hidden = true;
   renderFeed();
   try {
     const result = await discoverTracks({tag:feed.tag,genre:$('genreFilter').value,cursor:feed.cursor},
       {signal:AbortSignal.any([task.signal,AbortSignal.timeout(10000)]),clientId});
     if (task.signal.aborted) return;
-    providerTracks = tracks([...providerTracks,...result.songs]);
+    providerTracks = mergeSongs([...providerTracks,...result.songs]);
     feed.cursor = result.next;
     if (result.songs.length) feed.match = result.match;
-    feed.offerStudio = !providerTracks.length;
-    $('browseCatalogue').hidden = !feed.offerStudio || !feed.tag;
-    $('feedStatus').textContent = !providerTracks.length ? 'Jamendo has no playable matches for this selection.'
-      : feed.match === 'genre' ? 'Showing other tracks in your selected genre.'
-      : feed.match === 'related' ? 'Showing tracks with related music tags.' : '';
+    $('browseCatalogue').hidden = !!providerTracks.length || !feed.tag;
+    $('clearGenre').hidden = !!providerTracks.length || !$('genreFilter').value;
+    const noMatches = feed.studio.length ? 'Your Studio mix is ready.' : 'No Jamendo matches for this filter.';
+    $('feedStatus').textContent = !providerTracks.length ? noMatches
+      : feed.match === 'genre' ? 'More from Jamendo in your selected genre.'
+      : feed.match === 'tempo' ? 'More from Jamendo at a similar tempo.'
+      : feed.match === 'related' ? 'More from Jamendo with related music tags.' : '';
   } catch (error) {
     if (task.signal.aborted) return;
-    feed.offerStudio = !providerTracks.length;
-    $('feedStatus').replaceChildren(error.status === 429 ? error.message+' ' : 'Could not load tracks from Jamendo. ',
+    $('clearGenre').hidden = !!providerTracks.length || !$('genreFilter').value;
+    $('feedStatus').replaceChildren(error.status === 429 ? error.message+' ' : 'Jamendo is unavailable. ',
       button('Retry','Retry loading tracks',() => fetchFeed(append)));
   } finally {
     if (feed.controller === task) {
@@ -311,20 +316,37 @@ function search() {
   const controller = new AbortController();
   searchController = controller;
   const drop = $('searchResults');
-  drop.replaceChildren(node('p', 'sr-empty', 'Searching…'));
+  const needle = query.toLowerCase();
+  const matches = starterTracks.filter(song => (song.name+' '+song.artist).toLowerCase().includes(needle));
+  const status = node('p','sr-empty','Searching Jamendo…');
+  function searchItem(song,i) {
+    const item = button('', 'Play '+song.name+' by '+song.artist, () => {
+      play(matches,i);
+      $('searchInput').focus();
+      closeSearch();
+    }, 'sr-item');
+    item.append(art(song,'sr-art'),node('span','sr-title',song.name),node('span','sr-artist',song.artist));
+    return item;
+  }
+  drop.replaceChildren(...matches.map(searchItem));
   drop.classList.add('open');
+  if (matches.length >= 8) return;
+  drop.append(status);
   searchTimer = setTimeout(async () => {
     try {
-      const { songs } = await findTracks({ search: query, limit: 8 }, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]), clientId });
+      const {songs} = await findTracks({ search:query, limit:8-matches.length },
+        {signal:AbortSignal.any([controller.signal,AbortSignal.timeout(12000)]),clientId});
       if (controller.signal.aborted) return;
-      drop.replaceChildren(...songs.map((s,i) => {
-        const item = button('', 'Play ' + s.name + ' by ' + s.artist, () => { play(songs,i); closeSearch(); $('searchInput').focus(); }, 'sr-item');
-        item.append(art(s,'sr-art'), node('span','sr-title',s.name), node('span','sr-artist',s.artist));
-        return item;
-      }));
-      if (!songs.length) drop.append(node('p','sr-empty','No matching tracks.'));
+      status.remove();
+      for (const song of songs) {
+        if (matches.some(match => match.id === song.id)) continue;
+        matches.push(song);
+        drop.append(searchItem(song,matches.length-1));
+      }
+      if (!matches.length) drop.append(node('p','sr-empty','No matching tracks.'));
     } catch {
-      if (!controller.signal.aborted) drop.replaceChildren(node('p','sr-empty','Search unavailable.'), button('Retry','Retry search',search));
+      if (controller.signal.aborted) return;
+      status.replaceChildren('Jamendo search is unavailable. ',button('Retry','Retry search',search));
     }
   }, 300);
 }
@@ -361,7 +383,26 @@ function setupVisualizer() {
     $('visualizerWrap').replaceChildren(...bars);
   } catch { analyser = null; }
 }
-function cardSong() { return queue[index] || starterTracks[0]; }
+function cardQueue() {
+  if (queue.length) return queue;
+  return feed.songs.length ? feed.songs : starterTracks;
+}
+function cardSong() { return cardQueue()[Math.max(index,0)]; }
+
+function renderQueue() {
+  if (!$('queuePanel').open) return;
+  const list = $('queueList');
+  const focused = [...list.children].findIndex(row => row.contains(document.activeElement));
+  const songs = cardQueue();
+  list.replaceChildren(...songs.map((song,i) => {
+    const row = node('li');
+    const pick = button(song.name + ' · ' + song.artist,'Play ' + song.name + ' from queue',() => play(songs,i),'queue-track');
+    if (i === index) pick.setAttribute('aria-current','true');
+    row.append(pick);
+    return row;
+  }));
+  if (focused >= 0) list.children[focused]?.firstChild.focus({preventScroll:true});
+}
 
 function showCardMetadata(song) {
   $('cardTitle').textContent = song.name;
@@ -379,10 +420,13 @@ function showCardMetadata(song) {
     cover.removeAttribute('src');
     cover.hidden = true;
   }
-  const total = queue.length || starterTracks.length;
+  const total = cardQueue().length;
   $('cardPosition').textContent = (index < 0 ? 1 : index+1)+' / '+total;
   $('cardPrev').disabled = index <= 0;
-  $('cardNext').disabled = (index < 0 ? 0 : index) >= total-1;
+  $('cardNext').disabled = Math.max(index,0) >= total-1;
+  document.querySelector('[data-action="prevSong"]').disabled = index <= 0;
+  document.querySelector('[data-action="nextSong"]').disabled = index < 0 || index >= total-1;
+  renderQueue();
 }
 
 function describeTrack(song) {
@@ -419,9 +463,13 @@ function play(songs, at) {
   refreshPlayer();
   setupVisualizer();
   if (context?.state === 'suspended') context.resume().catch(() => {});
-  audio.play().catch(e => { if (generation === selection && e.name !== 'AbortError') toast('Unable to play this stream. Retry or choose another track.'); });
+  audio.play().catch(error => {
+    if (generation !== selection || error.name === 'AbortError') return;
+    toast(error.name === 'NotAllowedError' ? 'Press Play to start listening.' : 'Unable to play this stream. Retry or choose another track.');
+  });
 }
 function togglePlay() {
+  feed.autoplayAt = null;
   if (!queue[index]) return;
   if (audio.error) { play(queue,index); return; }
   if (audio.paused) {
@@ -449,7 +497,8 @@ function updateTime() {
   const elapsed = duration ? audio.currentTime : 0;
   $('seekCurrent').textContent = $('cardElapsed').textContent = time(elapsed);
   $('seekTotal').textContent = time(duration);
-  $('cardDuration').textContent = duration ? time(duration) : queue[index] ? '–:––' : time(starterTracks[0].duration);
+  const cardDuration = duration || cardSong().duration;
+  $('cardDuration').textContent = cardDuration ? time(cardDuration) : '–:––';
   for (const slider of [$('seekBar'),$('cardSeek')]) {
     slider.disabled = duration <= 0;
     slider.value = duration ? 100*elapsed/duration : 0;
@@ -475,35 +524,55 @@ function setFavButton(btn, id) {
   btn.setAttribute('aria-pressed', active);
   btn.classList.toggle('active', active);
 }
+function trackRow(song, onPlay, compact, onRemove) {
+  const row = node('article', compact ? 'recent-row' : 'song-card');
+  row.setAttribute('role','listitem');
+  row.dataset.track = song.id;
+  const info = node('div', compact ? 'recent-info' : 'song-info');
+  info.append(node('span',compact ? 'recent-name' : 'song-name',song.name), node('span', compact ? 'recent-artist' : 'song-artist',song.artist));
+  const actions = node('div', compact ? 'recent-actions' : 'song-actions');
+  const fav = button('', '', () => favourite(song),'song-fav-btn');
+  setFavButton(fav,song.id);
+  actions.append(button('▶','Play ' + song.name,onPlay,'song-play-btn'), fav);
+  if (onRemove) actions.append(button('×','Remove ' + song.name, onRemove,'vpb-icon-btn'));
+  row.classList.toggle('playing', song.id === queue[index]?.id);
+  row.append(art(song,compact ? 'recent-art' : 'song-art'), info, actions);
+  return row;
+}
 function renderRows(container, songs, compact = false, remove) {
-  container.replaceChildren(...songs.map((song, i) => {
-    const row = node('article', compact ? 'recent-row' : 'song-card');
-    row.setAttribute('role','listitem');
-    row.dataset.track = song.id;
-    const info = node('div', compact ? 'recent-info' : 'song-info');
-    info.append(node('span',compact ? 'recent-name' : 'song-name',song.name), node('span', compact ? 'recent-artist' : 'song-artist',song.artist));
-    const actions = node('div', compact ? 'recent-actions' : 'song-actions');
-    const fav = button('', '', () => favourite(song),'song-fav-btn');
-    setFavButton(fav,song.id);
-    actions.append(button('▶','Play ' + song.name,() => play(songs,i),'song-play-btn'), fav);
-    if (remove) actions.append(button('×','Remove ' + song.name, () => remove(i),'vpb-icon-btn'));
-    row.classList.toggle('playing', song.id === queue[index]?.id);
-    row.append(art(song,compact ? 'recent-art' : 'song-art'), info, actions);
-    return row;
+  container.replaceChildren(...songs.map((song,i) => {
+    const onRemove = remove ? () => remove(i) : undefined;
+    return trackRow(song,() => play(songs,i),compact,onRemove);
   }));
 }
+function mergeSongs(songs) {
+  const unique = new Map();
+  for (const song of songs) if (!unique.has(song.id)) unique.set(song.id,song);
+  return [...unique.values()];
+}
 function renderFeed() {
-  feed.songs = tracks([...customTracks,...providerTracks]);
-  renderRows($('songGrid'),feed.songs);
+  feed.songs = mergeSongs([...feed.studio,...customTracks,...providerTracks]);
+  const grid = $('songGrid');
+  // A listener can focus or play a Studio track while the provider request is in flight.
+  for (const [i,song] of feed.songs.entries()) {
+    const current = grid.children[i];
+    if (current?.trackRecord === song) continue;
+    const row = trackRow(song,() => play(feed.songs,i),false);
+    row.trackRecord = song;
+    if (current) current.replaceWith(row);
+    else grid.append(row);
+  }
+  while (grid.children.length > feed.songs.length) grid.lastChild.remove();
   $('feedTransport').hidden = !feed.songs.length;
   $('shuffleFeed').disabled = feed.songs.length < 2;
   $('streamLabel').hidden = !providerTracks.length;
-  $('studioPicks').hidden = !feed.offerStudio || !!feed.songs.length;
-  if (!$('studioPicks').hidden) {
-    const energyFirst = ['energetic','dance','grunge'].includes(feed.tag);
-    const first = energyFirst ? 'angry' : ['sad','ambient','relaxing','chill'].includes(feed.tag) ? 'calm' : 'joy';
-    const picks = [...starterTracks].sort((a,b) => Number(b.mood === first)-Number(a.mood === first));
-    renderRows($('studioGrid'),picks);
+  if (feed.autoplayAt === selection && feed.songs.length) {
+    feed.autoplayAt = null;
+    play(feed.songs,0);
+  } else if (!queue.length) {
+    showCardMetadata(cardSong());
+    updateTime();
+    refreshPlayer();
   }
 }
 
@@ -718,7 +787,7 @@ async function buildMix() {
       return;
     }
     draft = { ...settings, data:songs, id:crypto.randomUUID(), revision:null };
-    $('builderStatus').textContent = songs.length + (match === 'related' ? ' related tracks in your mix.' : ' tracks in your mix.');
+    $('builderStatus').textContent = songs.length + (match === 'tempo' ? ' tracks at your selected energy level.' : match === 'related' ? ' related tracks in your mix.' : ' tracks in your mix.');
     $('copyMix').hidden = true;
     renderDraft();
   } catch {
@@ -907,7 +976,14 @@ function bindAudio(el) {
     visualize();
   });
   el.addEventListener('pause', () => { if (el === audio) { refreshPlayer(); stopVisualizer(); } });
-  el.addEventListener('ended', () => { if (el === audio) { refreshPlayer(); actions.nextSong(); } });
+  el.addEventListener('ended', () => {
+    if (el !== audio || !el.ended || !queue[index]) return;
+    const mode = $('repeatMode').value;
+    if (mode === 'track') play(queue,index);
+    else if (index + 1 < queue.length) actions.nextSong();
+    else if (mode === 'queue') play(queue,0);
+    else refreshPlayer();
+  });
   el.addEventListener('error', () => { if (el === audio && queue[index]) recoverStream(); });
   for (const event of ['timeupdate','loadedmetadata','durationchange']) el.addEventListener(event,() => { if (el === audio) updateTime(); });
 }
@@ -1045,6 +1121,7 @@ async function init() {
     }
     catch { useTemporaryLibrary(); }
   }
+  $('webFonts').media = 'all';
   $('startup').hidden = true;
   $('app').hidden = false;
   $('settingsLink').hidden = !user;
@@ -1075,9 +1152,22 @@ async function init() {
       }
     });
   }
-  $('cardPlay').addEventListener('click',() => queue[index] ? togglePlay() : play(starterTracks,0));
+  $('cardPlay').addEventListener('click',() => queue[index] ? togglePlay() : play(cardQueue(),0));
   $('cardPrev').addEventListener('click',() => play(queue,index-1));
-  $('cardNext').addEventListener('click',() => queue[index] ? play(queue,index+1) : play(starterTracks,1));
+  $('cardNext').addEventListener('click',() => queue[index] ? play(queue,index+1) : play(cardQueue(),1));
+  $('queuePanel').addEventListener('toggle',renderQueue);
+  try { $('moodAutoplay').checked = localStorage.getItem('nextune.autoplayMood') === 'true'; }
+  catch { /* The control still works for this visit. */ }
+  $('moodAutoplay').addEventListener('change',() => {
+    feed.autoplayAt = null;
+    try { localStorage.setItem('nextune.autoplayMood',String($('moodAutoplay').checked)); }
+    catch { /* Keep the current tab setting. */ }
+  });
+  $('clearGenre').addEventListener('click',() => {
+    $('genreFilter').value = '';
+    fetchFeed(false);
+    $('genreFilter').focus();
+  });
   $('cardFavourite').addEventListener('click',() => favourite(cardSong()));
   $('cardArt').addEventListener('error',event => { event.target.hidden = true; });
   showCardMetadata(cardSong());
